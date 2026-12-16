@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <defs><radialGradient id="sky" cx=".5" cy=".42" r=".75"><stop offset="0" stop-color="#14224D"/><stop offset=".7" stop-color="#070B18"/><stop offset="1" stop-color="#04060E"/></radialGradient></defs>
+  <rect width="1200" height="630" fill="url(#sky)"/>
+  <g fill="#fff" opacity=".5"><circle cx="120" cy="90" r="2"/><circle cx="1050" cy="120" r="2.5"/><circle cx="980" cy="520" r="2"/><circle cx="200" cy="540" r="1.5"/><circle cx="640" cy="60" r="1.5"/></g>
+  <svg x="60" y="40" width="1080" height="500" viewBox="0 0 1080 500">  <defs>
+    <linearGradient id="og" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#14E0F5"/><stop offset=".45" stop-color="#2563FF"/>
+      <stop offset=".55" stop-color="#2563FF"/><stop offset="1" stop-color="#14E0F5"/>
+    </linearGradient>
+    <radialGradient id="starg" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#E9FDFF"/><stop offset=".45" stop-color="#3EE8F7"/><stop offset="1" stop-color="#1FB8F0"/>
+    </radialGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <linearGradient id="band" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff"/><stop offset=".36" stop-color="#fff"/>
+      <stop offset=".40" stop-color="#000"/><stop offset=".60" stop-color="#000"/>
+      <stop offset=".64" stop-color="#fff"/><stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+    <mask id="hide" maskUnits="userSpaceOnUse" x="0" y="0" width="1080" height="500">
+      <rect width="1080" height="500" fill="url(#band)"/>
+    </mask>
+  </defs>
+  <g mask="url(#hide)" filter="url(#glow)">
+    <path transform="rotate(-14 540 250)" fill="url(#og)" fill-rule="evenodd"
+      d="M120 250 A420 118 0 1 0 960 250 A420 118 0 1 0 120 250 Z
+         M138 244 A403 104 0 1 0 944 256 A403 104 0 1 0 138 244 Z"/>
+  </g>
+  <g fill="none" stroke="#FFFFFF" stroke-width="15" stroke-linejoin="miter" stroke-linecap="butt">
+    <path d="M176 186 L253 312 L330 186"/>
+    <path d="M362 186 L432 258 L502 186 M432 258 L432 314"/>
+    <rect x="540" y="193.5" width="168" height="113" rx="56.5"/>
+    <path d="M750 314 L750 192 L826 272 L902 192 L902 314"/>
+  </g>
+  <path d="M624.0 220.0 Q628.2 245.8 654.0 250.0 Q628.2 254.2 624.0 280.0 Q619.8 254.2 594.0 250.0 Q619.8 245.8 624.0 220.0Z" fill="url(#starg)" filter="url(#glow)"/></svg>
+  <text x="600" y="560" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="34" fill="#B9C6E6" letter-spacing="2">Talk to your computer. VYOM clicks.</text>
+</svg>

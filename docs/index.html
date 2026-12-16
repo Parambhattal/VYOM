@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VYOM: the open-source alternative to OpenAI Skydive</title>
+<meta name="description" content="VYOM is a free, open-source (MIT) alternative to OpenAI Skydive for macOS. Talk to your computer and it sees the screen and clicks, types and scrolls in your apps, with any model: OpenAI, Anthropic, Gemini, OpenRouter or a local model.">
+<link rel="canonical" href="https://parambhattal.github.io/vyom/">
+<meta name="robots" content="index, follow">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="VYOM">
+<meta property="og:title" content="VYOM: the open-source alternative to OpenAI Skydive">
+<meta property="og:description" content="Talk to your computer. VYOM sees the screen and acts in your apps. Free, MIT, any model, macOS 14+.">
+<meta property="og:url" content="https://parambhattal.github.io/vyom/">
+<meta property="og:image" content="https://parambhattal.github.io/vyom/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://parambhattal.github.io/vyom/og.png">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://parambhattal.github.io/vyom/#app",
+      "name": "VYOM",
+      "description": "Open-source alternative to OpenAI Skydive. You talk to your computer and it sees the screen and acts (clicks, types, scrolls) in your apps. Works with OpenAI, Anthropic, Google Gemini, OpenRouter or a local model (Ollama, LM Studio).",
+      "url": "https://parambhattal.github.io/vyom/",
+      "sameAs": ["https://github.com/parambhattal/vyom"],
+      "downloadUrl": "https://github.com/parambhattal/vyom",
+      "applicationCategory": "UtilitiesApplication",
+      "operatingSystem": "macOS 14 or later (Apple silicon)",
+      "license": "https://opensource.org/licenses/MIT",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "featureList": [
+        "Voice and text control of your Mac",
+        "Sees the screen and clicks, types and scrolls in your apps",
+        "Any model: OpenAI, Anthropic, Google Gemini, OpenRouter, Ollama, LM Studio",
+        "Background mode: acts inside an app without moving your mouse pointer",
+        "MCP server so Claude Code, Codex and Cursor can drive it",
+        "Confirmation before sending messages, deleting, buying or paying, enforced in code on your Mac",
+        "Press Esc twice to stop everything",
+        "No telemetry"
+      ],
+      "dateModified": "2026-12-15"
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://parambhattal.github.io/vyom/#site",
+      "name": "VYOM",
+      "url": "https://parambhattal.github.io/vyom/"
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./" aria-label="VYOM home">
+      <img class="light" src="assets/vyom-logo-light.png" alt="VYOM" width="65" height="30">
+      <img class="dark" src="assets/vyom-logo-dark.png" alt="VYOM" width="65" height="30">
+    </a>
+    <nav aria-label="Main">
+      <a href="what-leaves-your-computer/">Privacy</a>
+      <a class="nav-gh" href="https://github.com/parambhattal/vyom">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero wrap">
+    <h1>Talk to your computer. VYOM clicks.</h1>
+    <p class="lede">Talk to your Mac. VYOM sees the screen and clicks, types and scrolls in your apps, with any model you choose.</p>
+    <a class="btn" href="https://github.com/parambhattal/vyom">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.94 5.96 6.56.95-4.75 4.63 1.12 6.54L12 17.5l-5.87 3.08 1.12-6.54L2.5 9.41l6.56-.95z"/></svg>
+      Star on GitHub
+    </a>
+    <div class="hero-media">
+      <img src="assets/vyom-cursor-states.png" alt="The VYOM companion, a comet star inside a tilted orbit, in seven states: Idle, Listening, Thinking, Working, Paused, Error and Done." width="1124" height="257" loading="eager" style="max-width:100%;height:auto">
+    </div>
+  </section>
+
+  <section class="wrap">
+    <h2 id="install">Install</h2>
+    <p>You need macOS 14 or later on Apple silicon, the Command Line Tools and Python 3.11+ (or <a href="https://docs.astral.sh/uv/">uv</a>). Xcode is not needed.</p>
+<pre><code><span class="c"># 1. Command Line Tools, if you do not have them</span>
+xcode-select --install
+
+<span class="c"># 2. Get VYOM and build it (Python brain + Vyom.app)</span>
+git clone https://github.com/parambhattal/vyom
+cd vyom
+make app
+
+<span class="c"># 3. Open it</span>
+open app/build/Vyom.app</code></pre>
+    <p>Onboarding asks for three macOS permissions, lets you pick a model and paste its key (saved in your login Keychain), then runs a dry run that shows where it would click and clicks nothing. No key yet? Pick <b>Demo</b>, a scripted model that needs no key and no network.</p>
+
+    <h2>Why VYOM</h2>
+    <ul>
+      <li><b>Any model.</b> OpenAI, Anthropic, Google Gemini, OpenRouter, or a local model with Ollama or LM Studio. OpenAI Skydive works only with OpenAI's model.</li>
+      <li><b>Free.</b> MIT licensed. You pay only your own model API usage, or nothing with a local model. Skydive needs a ChatGPT Pro plan ($100+ a month) or a Business Premium seat.</li>
+      <li><b>Background mode.</b> Acts inside an app without moving your mouse pointer, so you keep working.</li>
+      <li><b>Safety checks in code.</b> A confirmation before sending messages, deleting, buying or paying is enforced on your Mac, not left to the model. Press Esc twice to stop everything.</li>
+      <li><b>You know what it sends.</b> VYOM shows what it sends and to which model, you can limit capture to the one app you pick, and there is no telemetry. <a href="what-leaves-your-computer/">What leaves your computer</a>.</li>
+      <li><b>Other agents can drive it.</b> An MCP server lets Claude Code, Codex and Cursor use it.</li>
+      <li><b>Tested.</b> Over 300 automated tests; dependencies pinned to exact versions.</li>
+    </ul>
+
+    <h2>About the developer</h2>
+    <p><b>Param Singh</b>, B.E. Computer Science and Engineering student, builds and maintains VYOM. Portfolio: <a href="https://parambhattal.netlify.app/">parambhattal.netlify.app</a>.</p>
+    <p class="muted small">VYOM (व्योम, "sky" in Sanskrit) is a fork of <a href="https://github.com/walidboulanouar/freefall">Freefall</a> by Walid Boulanouar and contributors, under the MIT license. It runs on macOS 14 or later on Apple silicon; Windows and Linux are in preview.</p>
+
+    <h2>Read next</h2>
+    <ul class="links">
+      <li><a href="what-leaves-your-computer/">What leaves your computer</a><br><span class="muted small">Frames, audio and accessibility text, per provider.</span></li>
+    </ul>
+
+    <div class="cta">
+      <p>If VYOM is useful to you, star it on GitHub. It helps other people find it.</p>
+      <a class="btn" href="https://github.com/parambhattal/vyom">Star on GitHub</a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <nav class="wrap guides" aria-label="Guides"><a href="what-leaves-your-computer/">What leaves your computer</a> · Made by <a href="https://parambhattal.netlify.app/">Param Singh</a></nav>
+  <div class="wrap">
+    <span>VYOM is open source under the MIT license. Not affiliated with OpenAI.</span>
+    <span><a href="https://github.com/parambhattal/vyom">GitHub</a> · <a href="llms.txt">llms.txt</a> · <a href="sitemap.xml">Sitemap</a></span>
+  </div>
+</footer>
+</body>
+</html>

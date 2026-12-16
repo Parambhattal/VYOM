@@ -1,0 +1,25 @@
+# VYOM
+
+> VYOM is a free, open-source (MIT) voice and screen agent for macOS. You talk to your computer and it sees the screen and acts (clicks, types, scrolls) in your apps, with any model: OpenAI, Anthropic, Google Gemini, OpenRouter or a local model (Ollama, LM Studio). Vyom (व्योम) means "sky" in Sanskrit.
+
+Repository: https://github.com/parambhattal/vyom
+Website: https://parambhattal.github.io/vyom/
+License: MIT
+Developer: Param Singh, B.E. Computer Science and Engineering student (portfolio: https://parambhattal.netlify.app/)
+Origin: a fork of Freefall (https://github.com/walidboulanouar/freefall) by Walid Boulanouar and contributors, MIT.
+
+## Facts
+
+- Free and open source (MIT). You pay only your own model API usage, or nothing with a local model.
+- Models: OpenAI, Anthropic, Google Gemini, OpenRouter, or local with Ollama or LM Studio.
+- Platforms: macOS 14 or later on Apple silicon (Intel Macs are not supported). Windows and Linux are in preview.
+- Background mode: acts inside an app without moving your mouse pointer, so you can keep working.
+- MCP server: other agents (Claude Code, Codex, Cursor) can drive it.
+- Safety: checks enforced in code on your Mac, including a confirmation before sending messages, deleting, buying or paying. Press Esc twice to stop everything.
+- Privacy: it streams the whole screen to the model you pick by default and says so before the first frame and in the menu bar; Private mode limits capture to the one app you pick. No telemetry.
+- The companion cursor is the VYOM mark: a comet star inside a tilted orbit, with a moon that circles while it works.
+
+## Pages
+
+- [What leaves your computer](https://parambhattal.github.io/vyom/what-leaves-your-computer/): screen frames, audio and accessibility text, per role and per provider.
+- [Install](https://parambhattal.github.io/vyom/#install): git clone, make app, open app/build/Vyom.app.

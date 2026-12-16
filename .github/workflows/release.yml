@@ -214,7 +214,13 @@ jobs:
       - name: SBOM (SPDX, from the dependency graph)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api "repos/$GITHUB_REPOSITORY/dependency-graph/sbom" --jq .sbom > dist/vyom-sbom.spdx.json
+        # Optional: needs the repository's dependency graph (Settings > Security). Without it
+        # the release ships without an SBOM instead of failing.
+        run: |
+          if ! gh api "repos/$GITHUB_REPOSITORY/dependency-graph/sbom" --jq .sbom > dist/vyom-sbom.spdx.json; then
+            rm -f dist/vyom-sbom.spdx.json
+            echo "::warning::no SBOM: turn on the dependency graph in the repository's settings to include one"
+          fi
       - name: SHA256SUMS
         working-directory: dist
         run: |

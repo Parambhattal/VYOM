@@ -178,7 +178,9 @@ jobs:
   release:
     name: draft-release
     needs: [dmg, appimage, msi]
-    if: ${{ !cancelled() && !failure() }}
+    # Publish whatever built: the Windows installer is required, the DMG and
+    # AppImage are added when their builds pass (the site shows only those present).
+    if: ${{ !cancelled() && needs.msi.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

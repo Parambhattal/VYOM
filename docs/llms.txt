@@ -2,8 +2,8 @@
 
 > VYOM is a free, open-source (MIT) voice and screen agent for macOS. You talk to your computer and it sees the screen and acts (clicks, types, scrolls) in your apps, with any model: OpenAI, Anthropic, Google Gemini, OpenRouter or a local model (Ollama, LM Studio). Vyom (व्योम) means "sky" in Sanskrit.
 
-Repository: https://github.com/parambhattal/vyom
-Website: https://parambhattal.github.io/vyom/
+Repository: https://github.com/Parambhattal/VYOM
+Website: https://parambhattal.github.io/VYOM/
 License: MIT
 Developer: Param Singh, B.E. Computer Science and Engineering student (portfolio: https://parambhattal.netlify.app/)
 Origin: a fork of Freefall (https://github.com/walidboulanouar/freefall) by Walid Boulanouar and contributors, MIT.
@@ -21,5 +21,5 @@ Origin: a fork of Freefall (https://github.com/walidboulanouar/freefall) by Wali
 
 ## Pages
 
-- [What leaves your computer](https://parambhattal.github.io/vyom/what-leaves-your-computer/): screen frames, audio and accessibility text, per role and per provider.
-- [Install](https://parambhattal.github.io/vyom/#install): git clone, make app, open app/build/Vyom.app.
+- [What leaves your computer](https://parambhattal.github.io/VYOM/what-leaves-your-computer/): screen frames, audio and accessibility text, per role and per provider.
+- [Install](https://parambhattal.github.io/VYOM/#install): git clone, make app, open app/build/Vyom.app.

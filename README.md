@@ -7,7 +7,7 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/parambhattal/vyom/actions/workflows/ci.yml"><img src="https://github.com/parambhattal/vyom/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/Parambhattal/VYOM/actions/workflows/ci.yml"><img src="https://github.com/Parambhattal/VYOM/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-black?logo=apple" alt="macOS 14 or later">
 </p>
@@ -24,18 +24,18 @@ VYOM is a voice and screen agent for macOS that works with any model: OpenAI, An
 
 ## Install
 
-macOS 14 or later on Apple silicon; Intel Macs are not supported ([see below](#intel-mac)). Windows and Linux are in preview: a Windows MSI (not signed yet) and a Linux AppImage are on the [releases page](https://github.com/parambhattal/vyom/releases).
+macOS 14 or later on Apple silicon; Intel Macs are not supported ([see below](#intel-mac)). Windows and Linux are in preview: a Windows MSI (not signed yet) and a Linux AppImage are on the [releases page](https://github.com/Parambhattal/VYOM/releases).
 
 > **Note:** the download links below work once a release has been published on this repository (`.github/workflows` builds them when you push a version tag). Until then, install from source with `make app`.
 
 <p>
-  <a href="https://github.com/parambhattal/vyom/releases/latest/download/Vyom-macOS.dmg"><img src="https://img.shields.io/badge/Download-VYOM%20for%20macOS-black?style=for-the-badge&logo=apple" alt="Download VYOM for macOS (DMG)"></a>
+  <a href="https://github.com/Parambhattal/VYOM/releases/latest/download/Vyom-macOS.dmg"><img src="https://img.shields.io/badge/Download-VYOM%20for%20macOS-black?style=for-the-badge&logo=apple" alt="Download VYOM for macOS (DMG)"></a>
 </p>
 
 One line in Terminal (checks the SHA-256 before it installs anything, no sudo):
 
 ```bash
-curl -fsSL https://parambhattal.github.io/vyom/install.sh | sh
+curl -fsSL https://parambhattal.github.io/VYOM/install.sh | sh
 ```
 
 Homebrew is not published yet. Use the one-line installer or the DMG above.
@@ -43,7 +43,7 @@ Homebrew is not published yet. Use the one-line installer or the DMG above.
 From source (needs the Command Line Tools, `xcode-select --install`, no Xcode, and Python 3.11+ or [uv](https://docs.astral.sh/uv/)):
 
 ```bash
-git clone https://github.com/parambhattal/vyom && cd vyom
+git clone https://github.com/Parambhattal/VYOM && cd vyom
 make app                      # Python brain in .venv + Vyom.app, one command
 open app/build/Vyom.app
 ```
@@ -105,6 +105,43 @@ flowchart LR
 - **MCP server.** `vyom mcp` lets other agents (Claude Code, Codex, Cursor) watch the screen, start tasks and send commands through the same safety gate. See [Use it from other agents](#use-it-from-other-agents-mcp).
 - **Brain server.** `vyom serve` runs the planner, decision model, safety gate and task list behind a local WebSocket. The macOS app streams frames and audio to it.
 - **Out of your way.** The app acts in Background mode by default and asks only before sending, deleting, paying or entering a password. Esc twice stops everything. The command line stays dry-run unless you pass `--live`. See [Safety](#safety).
+
+## Run it on Windows from source
+
+For trying VYOM on your own PC before a release, or while working on it. You need [Git](https://git-scm.com/download/win), [Python 3.12 or later](https://www.python.org/downloads/windows/) (tick "Add python.exe to PATH") and [Rust](https://rustup.rs). Use PowerShell.
+
+```powershell
+git clone https://github.com/Parambhattal/VYOM.git C:\VYOM
+cd C:\VYOM
+py -m venv .venv
+.venv\Scripts\pip install -e ".[dev]"
+```
+
+Keep the folder path short (like `C:\VYOM`): Windows cannot build files whose paths pass 260 characters.
+
+Set your model keys for this terminal. By default VYOM plans with OpenRouter and makes quick checks with OpenAI:
+
+```powershell
+$env:OPENROUTER_API_KEY = "sk-or-..."
+$env:OPENAI_API_KEY = "sk-..."
+```
+
+Start the brain and leave this window open:
+
+```powershell
+.venv\Scripts\vyom serve
+```
+
+In a second PowerShell window, run the Windows client with a task (the first build takes a few minutes):
+
+```powershell
+cd C:\VYOM
+cargo run --release --manifest-path clients\Cargo.toml -p vyom-windows -- --text "open notepad and type hello"
+```
+
+It runs in dry-run by default: it shows what it would do and clicks nothing. Add `--mode background` to let it act inside the app, or `--fake` to check the connection without capturing your screen. Esc twice stops it.
+
+To build the installer yourself: `clients\windows\packaging\build-msi.ps1 -HostPython python -Version 0.2.0` (needs the .NET SDK for WiX). Usually you let GitHub build it: push a tag such as `v0.2.0`, and the Release workflow makes a draft release with `Vyom-windows-x64.msi`.
 
 ## Command line
 
@@ -447,7 +484,7 @@ Report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 
 **The app says it cannot find its brain.** Run `make app` in the VYOM folder (it records where the brain lives), then click Retry. `make doctor` explains anything else that is missing.
 
-**Windows or Linux?** In preview. VYOM runs on macOS 14 or later, and v0.2.0 adds a Windows preview (an MSI installer, not signed yet) and a Linux preview (an AppImage for X11 and Wayland), on the [releases page](https://github.com/parambhattal/vyom/releases). Both still need more testing on real machines, so expect rough edges and please report what you find.
+**Windows or Linux?** In preview. VYOM runs on macOS 14 or later, and v0.2.0 adds a Windows preview (an MSI installer, not signed yet) and a Linux preview (an AppImage for X11 and Wayland), on the [releases page](https://github.com/Parambhattal/VYOM/releases). Both still need more testing on real machines, so expect rough edges and please report what you find.
 
 <a id="intel-mac"></a>**Intel Mac?** Not supported in v0.2.0, and not tested. `Vyom-macOS.dmg` is built for Apple silicon only. A source install (`make app`) stops at the `cryptography` package: since version 49 it ships no ready-made wheel for Intel Macs, so pip builds it, which needs a Rust toolchain and OpenSSL 3 (macOS only has LibreSSL). VYOM does not pin an older `cryptography` because those versions have known security advisories. To try anyway, at your own risk: install Rust with [rustup](https://rustup.rs) and OpenSSL 3 (for example Homebrew's `openssl@3` formula), then run `export OPENSSL_DIR="$(brew --prefix openssl@3)"` and `make app` (the [cryptography install docs](https://cryptography.io/en/latest/installation/#building-cryptography-on-macos) have the details). Other parts may still not work on an Intel Mac.
 
@@ -479,7 +516,7 @@ make test                     # Python tests, then Swift tests (CI runs the same
   </tr>
 </table>
 
-Param builds and maintains VYOM: the name, the VYOM brand (wordmark, orbit and comet-star cursor) and this edition of the app. Ideas, bugs and pull requests are welcome in the [issues](https://github.com/parambhattal/vyom/issues).
+Param builds and maintains VYOM: the name, the VYOM brand (wordmark, orbit and comet-star cursor) and this edition of the app. Ideas, bugs and pull requests are welcome in the [issues](https://github.com/Parambhattal/VYOM/issues).
 
 ## Credits
 

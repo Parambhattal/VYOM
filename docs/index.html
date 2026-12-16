@@ -3,136 +3,344 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VYOM: the open-source alternative to OpenAI Skydive</title>
-<meta name="description" content="VYOM is a free, open-source (MIT) alternative to OpenAI Skydive for macOS. Talk to your computer and it sees the screen and clicks, types and scrolls in your apps, with any model: OpenAI, Anthropic, Gemini, OpenRouter or a local model.">
-<link rel="canonical" href="https://parambhattal.github.io/vyom/">
-<meta name="robots" content="index, follow">
+<title>VYOM: talk to your computer, it clicks</title>
+<meta name="description" content="VYOM is a free, open-source voice and screen agent. Talk to your computer and it sees the screen and acts in your apps, with any AI model. Download for Windows, macOS and Linux.">
+<link rel="canonical" href="https://parambhattal.github.io/VYOM/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="VYOM">
-<meta property="og:title" content="VYOM: the open-source alternative to OpenAI Skydive">
-<meta property="og:description" content="Talk to your computer. VYOM sees the screen and acts in your apps. Free, MIT, any model, macOS 14+.">
-<meta property="og:url" content="https://parambhattal.github.io/vyom/">
-<meta property="og:image" content="https://parambhattal.github.io/vyom/og.png">
+<meta property="og:title" content="VYOM: talk to your computer, it clicks">
+<meta property="og:description" content="A free, open-source voice and screen agent. Any AI model. Windows, macOS and Linux.">
+<meta property="og:url" content="https://parambhattal.github.io/VYOM/">
+<meta property="og:image" content="https://parambhattal.github.io/VYOM/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://parambhattal.github.io/vyom/og.png">
+<meta name="twitter:image" content="https://parambhattal.github.io/VYOM/og.png">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css">
+<style>
+  :root {
+    --night: #050814; --night2: #0A1230; --card: rgba(16, 24, 52, .72); --line: rgba(255, 255, 255, .09);
+    --ink: #F2F5FF; --ink2: #A9B4D0; --ink3: #6F7B99;
+    --blue: #2563FF; --cyan: #22D3EE; --amber: #FFBB2E; --green: #38C98B;
+    --radius: 18px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; color: var(--ink); background: var(--night);
+    font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--cyan); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { width: min(1100px, 100% - 40px); margin-inline: auto; }
+
+  /* starfield */
+  .sky { position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(ellipse 80% 55% at 50% -5%, #1A2D6B 0%, transparent 65%),
+      radial-gradient(ellipse 50% 40% at 85% 40%, rgba(34, 211, 238, .08), transparent 70%),
+      var(--night); }
+  .sky canvas { width: 100%; height: 100%; display: block; }
+
+  header.top { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(14px);
+    background: rgba(5, 8, 20, .6); border-bottom: 1px solid var(--line); }
+  header.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+  header.top img { height: 38px; width: auto; display: block; }
+  header nav { display: flex; gap: 22px; font-size: 14.5px; }
+  header nav a { color: var(--ink2); }
+  header nav a:hover { color: var(--ink); text-decoration: none; }
+
+  .hero { text-align: center; padding: 72px 0 36px; }
+  .hero .logo { width: min(560px, 92%); height: auto; filter: drop-shadow(0 0 40px rgba(37, 99, 255, .25)); }
+  .hero h1 { font-size: clamp(30px, 5vw, 50px); line-height: 1.12; margin: 10px 0 14px; letter-spacing: -.02em; }
+  .grad { background: linear-gradient(90deg, #7AA2FF, var(--cyan)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero p.lede { color: var(--ink2); font-size: 19px; max-width: 640px; margin: 0 auto; }
+  .sanskrit { color: var(--ink3); font-size: 14px; margin-top: 12px; }
+
+  /* download */
+  #download { padding: 34px 0 20px; }
+  .main-dl { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 34px; }
+  .btn { display: inline-flex; align-items: center; gap: 12px; border: 0; cursor: pointer; font: inherit;
+    padding: 16px 30px; border-radius: 14px; color: #fff; font-weight: 650; font-size: 18px;
+    background: linear-gradient(135deg, var(--blue), #1BB7F0); box-shadow: 0 10px 40px rgba(37, 99, 255, .45), inset 0 1px 0 rgba(255,255,255,.25);
+    transition: transform .15s ease, box-shadow .15s ease; }
+  .btn:hover { transform: translateY(-2px); text-decoration: none; box-shadow: 0 14px 50px rgba(37, 99, 255, .6), inset 0 1px 0 rgba(255,255,255,.25); }
+  .btn svg { width: 22px; height: 22px; flex: none; }
+  .btn.ghost { background: transparent; border: 1px solid var(--line); box-shadow: none; font-size: 15px; padding: 11px 18px; color: var(--ink); }
+  .btn.off { filter: grayscale(.6) brightness(.8); }
+  .main-dl small, .muted { color: var(--ink3); font-size: 13.5px; }
+
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px;
+    display: flex; flex-direction: column; gap: 10px; position: relative; }
+  .card.mine { border-color: rgba(34, 211, 238, .55); box-shadow: 0 0 0 1px rgba(34, 211, 238, .25), 0 20px 60px rgba(34, 211, 238, .08); }
+  .card.mine::after { content: "Your system"; position: absolute; top: -11px; right: 16px; font-size: 11.5px; font-weight: 700;
+    letter-spacing: .04em; text-transform: uppercase; padding: 3px 9px; border-radius: 99px; background: var(--cyan); color: #04101E; }
+  .card h3 { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 20px; }
+  .card h3 svg { width: 24px; height: 24px; }
+  .tag { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 99px; letter-spacing: .03em; }
+  .tag.ok { background: rgba(56, 201, 139, .16); color: var(--green); }
+  .tag.pre { background: rgba(255, 187, 46, .14); color: var(--amber); }
+  .card p { margin: 0; color: var(--ink2); font-size: 14.5px; }
+  .card .file { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: var(--ink3); }
+  .card .btn { margin-top: auto; justify-content: center; font-size: 15.5px; padding: 12px 18px; }
+  details { color: var(--ink2); font-size: 14px; }
+  details summary { cursor: pointer; color: var(--ink); }
+  details ol { padding-left: 20px; margin: 8px 0 0; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { background: rgba(255,255,255,.07); padding: 1px 6px; border-radius: 6px; font-size: .9em; color: #DDE6FF; }
+  .release-line { text-align: center; margin-top: 18px; font-size: 14px; color: var(--ink3); }
+
+  section.block { padding: 56px 0 8px; }
+  section.block h2 { font-size: 30px; margin: 0 0 8px; letter-spacing: -.01em; }
+  section.block > .wrap > p.sub { color: var(--ink2); margin: 0 0 26px; }
+  .steps, .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .features { grid-template-columns: repeat(3, 1fr); }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
+  .tile b { display: block; margin-bottom: 4px; font-size: 16.5px; }
+  .tile p { margin: 0; color: var(--ink2); font-size: 14.5px; }
+  .num { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 15px; margin-bottom: 10px;
+    background: linear-gradient(135deg, var(--blue), var(--cyan)); color: #fff; }
+  .states { width: 100%; height: auto; border-radius: var(--radius); border: 1px solid var(--line); display: block; }
+
+  .dev { display: grid; grid-template-columns: 120px 1fr; gap: 24px; align-items: center; background: var(--card);
+    border: 1px solid var(--line); border-radius: var(--radius); padding: 26px; }
+  .dev img { width: 120px; height: 120px; border-radius: 26px; }
+  .dev h3 { margin: 0; font-size: 22px; }
+  .dev p { margin: 4px 0 0; color: var(--ink2); }
+
+  footer { margin-top: 70px; border-top: 1px solid var(--line); padding: 26px 0 40px; color: var(--ink3); font-size: 13.5px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 24px; justify-content: space-between; }
+
+  @media (max-width: 860px) {
+    .cards, .steps, .features { grid-template-columns: 1fr; }
+    header nav a.hide-sm { display: none; }
+    .dev { grid-template-columns: 1fr; text-align: center; justify-items: center; }
+  }
+  @media (prefers-reduced-motion: reduce) { .btn { transition: none; } }
+</style>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
-  "@graph": [
-    {
-      "@type": "SoftwareApplication",
-      "@id": "https://parambhattal.github.io/vyom/#app",
-      "name": "VYOM",
-      "description": "Open-source alternative to OpenAI Skydive. You talk to your computer and it sees the screen and acts (clicks, types, scrolls) in your apps. Works with OpenAI, Anthropic, Google Gemini, OpenRouter or a local model (Ollama, LM Studio).",
-      "url": "https://parambhattal.github.io/vyom/",
-      "sameAs": ["https://github.com/parambhattal/vyom"],
-      "downloadUrl": "https://github.com/parambhattal/vyom",
-      "applicationCategory": "UtilitiesApplication",
-      "operatingSystem": "macOS 14 or later (Apple silicon)",
-      "license": "https://opensource.org/licenses/MIT",
-      "isAccessibleForFree": true,
-      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-      "featureList": [
-        "Voice and text control of your Mac",
-        "Sees the screen and clicks, types and scrolls in your apps",
-        "Any model: OpenAI, Anthropic, Google Gemini, OpenRouter, Ollama, LM Studio",
-        "Background mode: acts inside an app without moving your mouse pointer",
-        "MCP server so Claude Code, Codex and Cursor can drive it",
-        "Confirmation before sending messages, deleting, buying or paying, enforced in code on your Mac",
-        "Press Esc twice to stop everything",
-        "No telemetry"
-      ],
-      "dateModified": "2026-12-15"
-    },
-    {
-      "@type": "WebSite",
-      "@id": "https://parambhattal.github.io/vyom/#site",
-      "name": "VYOM",
-      "url": "https://parambhattal.github.io/vyom/"
-    }
-  ]
+  "@type": "SoftwareApplication",
+  "name": "VYOM",
+  "description": "A free, open-source voice and screen agent: talk to your computer and it sees the screen and acts in your apps, with any AI model.",
+  "url": "https://parambhattal.github.io/VYOM/",
+  "downloadUrl": "https://github.com/Parambhattal/VYOM/releases/latest",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "Windows 10/11, macOS 14+, Linux",
+  "license": "https://opensource.org/licenses/MIT",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "author": { "@type": "Person", "name": "Param Singh", "url": "https://parambhattal.netlify.app/" }
 }
 </script>
 </head>
 <body>
+<div class="sky" aria-hidden="true"><canvas id="stars"></canvas></div>
+
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="./" aria-label="VYOM home">
-      <img class="light" src="assets/vyom-logo-light.png" alt="VYOM" width="65" height="30">
-      <img class="dark" src="assets/vyom-logo-dark.png" alt="VYOM" width="65" height="30">
-    </a>
+    <a href="./" aria-label="VYOM home"><img src="assets/vyom-logo-header.png" alt="VYOM" width="94" height="38"></a>
     <nav aria-label="Main">
-      <a href="what-leaves-your-computer/">Privacy</a>
-      <a class="nav-gh" href="https://github.com/parambhattal/vyom">GitHub</a>
+      <a href="#download">Download</a>
+      <a href="#how" class="hide-sm">How it works</a>
+      <a href="what-leaves-your-computer/" class="hide-sm">Privacy</a>
+      <a href="#developer" class="hide-sm">Developer</a>
+      <a href="https://github.com/Parambhattal/VYOM">GitHub</a>
     </nav>
   </div>
 </header>
 
 <main>
   <section class="hero wrap">
-    <h1>Talk to your computer. VYOM clicks.</h1>
-    <p class="lede">Talk to your Mac. VYOM sees the screen and clicks, types and scrolls in your apps, with any model you choose.</p>
-    <a class="btn" href="https://github.com/parambhattal/vyom">
-      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.94 5.96 6.56.95-4.75 4.63 1.12 6.54L12 17.5l-5.87 3.08 1.12-6.54L2.5 9.41l6.56-.95z"/></svg>
-      Star on GitHub
-    </a>
-    <div class="hero-media">
-      <img src="assets/vyom-cursor-states.png" alt="The VYOM companion, a comet star inside a tilted orbit, in seven states: Idle, Listening, Thinking, Working, Paused, Error and Done." width="1124" height="257" loading="eager" style="max-width:100%;height:auto">
+    <img class="logo" src="assets/vyom-logo-dark.png" alt="VYOM" width="1080" height="500">
+    <h1>Talk to your computer. <span class="grad">VYOM clicks.</span></h1>
+    <p class="lede">VYOM sees your screen, understands what you ask, and acts in your apps: it clicks, types and scrolls. Bring any AI model, or run one on your own machine.</p>
+    <p class="sanskrit">Vyom (व्योम) means "sky" in Sanskrit. Free and open source under the MIT license.</p>
+  </section>
+
+  <section id="download" class="wrap">
+    <div class="main-dl">
+      <a id="primary" class="btn" href="https://github.com/Parambhattal/VYOM/releases/latest">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16"/></svg>
+        <span id="primary-label">Download VYOM</span>
+      </a>
+      <small id="primary-note">Free. Windows, macOS and Linux.</small>
+    </div>
+
+    <div class="cards">
+      <article class="card" id="card-windows">
+        <h3><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.1l7.4-1v7.2H3V5.1zm8.3-1.1L21 2.7v8.6h-9.7V4zM3 12.6h7.4v7.2L3 18.9v-6.3zm8.3 0H21v8.7l-9.7-1.3v-7.4z"/></svg>Windows <span class="tag pre">PREVIEW</span></h3>
+        <p>Windows 10 or 11, 64-bit. One installer with everything inside, including its own Python.</p>
+        <p>Preview: VYOM plans each task on your screen and shows what it would do. It does not click or type on Windows yet.</p>
+        <span class="file">Vyom-windows-x64.msi</span>
+        <details><summary>How to install</summary>
+          <ol>
+            <li>Double-click the downloaded <code>.msi</code>.</li>
+            <li>If SmartScreen warns (the installer is not signed yet), click <b>More info</b>, then <b>Run anyway</b>.</li>
+            <li>Open <b>VYOM</b> from the Start menu and type what you want done.</li>
+          </ol>
+        </details>
+        <a class="btn dl" data-asset="Vyom-windows-x64.msi" href="https://github.com/Parambhattal/VYOM/releases/latest">Download for Windows</a>
+      </article>
+
+      <article class="card" id="card-mac">
+        <h3><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9-.1 0-2.7-1-2.7-4.1zM13.9 5c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3.1-1.5z"/></svg>macOS <span class="tag ok">FULL APP</span></h3>
+        <p>macOS 14 or later on Apple silicon. Menu-bar app with push to talk, the VYOM cursor and four modes.</p>
+        <p>Not signed with an Apple ID yet: the first time, right-click VYOM and choose <b>Open</b>.</p>
+        <span class="file">Vyom-macOS.dmg</span>
+        <details><summary>How to install</summary>
+          <ol>
+            <li>Open the <code>.dmg</code> and drag VYOM to Applications.</li>
+            <li>Open it once. If macOS blocks it, go to System Settings &gt; Privacy &amp; Security and click <b>Open Anyway</b>.</li>
+            <li>Allow the permissions it asks for, pick a model (or <b>Demo</b>), and talk.</li>
+          </ol>
+        </details>
+        <a class="btn dl" data-asset="Vyom-macOS.dmg" href="https://github.com/Parambhattal/VYOM/releases/latest">Download for macOS</a>
+      </article>
+
+      <article class="card" id="card-linux">
+        <h3><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c-2.2 0-3.6 1.9-3.6 4.6 0 1.3.3 2.3.1 3.3-.3 1.4-2.6 3.3-3.3 5.6-.5 1.6.1 2.6.9 3.1-.2.9.2 1.9 1.6 2.2 1.3.3 2.8-.4 4.3-.4s3 .7 4.3.4c1.4-.3 1.8-1.3 1.6-2.2.8-.5 1.4-1.5.9-3.1-.7-2.3-3-4.2-3.3-5.6-.2-1 .1-2 .1-3.3C15.6 3.9 14.2 2 12 2zm-1.6 4.3c.4 0 .7.5.7 1.1s-.3 1.1-.7 1.1-.7-.5-.7-1.1.3-1.1.7-1.1zm3.2 0c.4 0 .7.5.7 1.1s-.3 1.1-.7 1.1-.7-.5-.7-1.1.3-1.1.7-1.1zM12 9.4c.9 0 2 .5 2 .9s-1.1 1-2 1-2-.6-2-1 1.1-.9 2-.9z"/></svg>Linux <span class="tag pre">PREVIEW</span></h3>
+        <p>x86_64, X11 or Wayland. A single AppImage: no install, just run it.</p>
+        <p>Preview: works from the terminal, with dry-run, background and guide modes.</p>
+        <span class="file">Vyom-linux-x86_64.AppImage</span>
+        <details><summary>How to run</summary>
+          <ol>
+            <li>Make it runnable: <code>chmod +x Vyom-linux-x86_64.AppImage</code></li>
+            <li>Run it: <code>./Vyom-linux-x86_64.AppImage --text "open the browser"</code></li>
+          </ol>
+        </details>
+        <a class="btn dl" data-asset="Vyom-linux-x86_64.AppImage" href="https://github.com/Parambhattal/VYOM/releases/latest">Download for Linux</a>
+      </article>
+    </div>
+    <p class="release-line" id="release-line">Every download is listed with its checksum on the <a href="https://github.com/Parambhattal/VYOM/releases">releases page</a>.</p>
+  </section>
+
+  <section class="block" id="how">
+    <div class="wrap">
+      <h2>How it works</h2>
+      <p class="sub">You stay in charge. VYOM shows where it is about to act and asks before anything risky.</p>
+      <div class="steps">
+        <div class="tile"><div class="num">1</div><b>Ask</b><p>Hold the talk shortcut and speak, or type. "Find Jev in my contacts", "open a new tab and search for flights".</p></div>
+        <div class="tile"><div class="num">2</div><b>VYOM plans</b><p>It looks at your screen and your AI model writes the steps: click here, type this, press that, one line at a time.</p></div>
+        <div class="tile"><div class="num">3</div><b>It acts, safely</b><p>Each step passes a safety check. Sending, deleting, paying or passwords need your OK. Press Esc twice to stop everything.</p></div>
+      </div>
     </div>
   </section>
 
-  <section class="wrap">
-    <h2 id="install">Install</h2>
-    <p>You need macOS 14 or later on Apple silicon, the Command Line Tools and Python 3.11+ (or <a href="https://docs.astral.sh/uv/">uv</a>). Xcode is not needed.</p>
-<pre><code><span class="c"># 1. Command Line Tools, if you do not have them</span>
-xcode-select --install
+  <section class="block">
+    <div class="wrap">
+      <h2>Meet the VYOM cursor</h2>
+      <p class="sub">A comet star inside its own orbit. It flies to where VYOM is about to act, and a small moon circles it while it works.</p>
+      <img class="states" src="assets/vyom-cursor-states.png" alt="The VYOM cursor in seven states: Idle, Listening, Thinking, Working, Paused, Error and Done." width="1124" height="257" loading="lazy">
+    </div>
+  </section>
 
-<span class="c"># 2. Get VYOM and build it (Python brain + Vyom.app)</span>
-git clone https://github.com/parambhattal/vyom
-cd vyom
-make app
+  <section class="block">
+    <div class="wrap">
+      <h2>Why VYOM</h2>
+      <p class="sub">Free, open source, and yours to run.</p>
+      <div class="features">
+        <div class="tile"><b>Any AI model</b><p>OpenAI, Anthropic Claude, Google Gemini, OpenRouter, or a local model with Ollama or LM Studio.</p></div>
+        <div class="tile"><b>Background mode</b><p>Works inside an app without moving your mouse pointer, so you keep working.</p></div>
+        <div class="tile"><b>Safety in code</b><p>Confirmation before sending, deleting, buying or paying is enforced on your computer, not left to the model.</p></div>
+        <div class="tile"><b>Private by design</b><p>No telemetry. Limit capture to one app, and see exactly <a href="what-leaves-your-computer/">what leaves your computer</a>.</p></div>
+        <div class="tile"><b>Other agents can drive it</b><p>A built-in MCP server lets Claude Code, Codex and Cursor use VYOM.</p></div>
+        <div class="tile"><b>Open source</b><p>MIT licensed, thousands of automated tests. Read every line <a href="https://github.com/Parambhattal/VYOM">on GitHub</a>.</p></div>
+      </div>
+    </div>
+  </section>
 
-<span class="c"># 3. Open it</span>
-open app/build/Vyom.app</code></pre>
-    <p>Onboarding asks for three macOS permissions, lets you pick a model and paste its key (saved in your login Keychain), then runs a dry run that shows where it would click and clicks nothing. No key yet? Pick <b>Demo</b>, a scripted model that needs no key and no network.</p>
-
-    <h2>Why VYOM</h2>
-    <ul>
-      <li><b>Any model.</b> OpenAI, Anthropic, Google Gemini, OpenRouter, or a local model with Ollama or LM Studio. OpenAI Skydive works only with OpenAI's model.</li>
-      <li><b>Free.</b> MIT licensed. You pay only your own model API usage, or nothing with a local model. Skydive needs a ChatGPT Pro plan ($100+ a month) or a Business Premium seat.</li>
-      <li><b>Background mode.</b> Acts inside an app without moving your mouse pointer, so you keep working.</li>
-      <li><b>Safety checks in code.</b> A confirmation before sending messages, deleting, buying or paying is enforced on your Mac, not left to the model. Press Esc twice to stop everything.</li>
-      <li><b>You know what it sends.</b> VYOM shows what it sends and to which model, you can limit capture to the one app you pick, and there is no telemetry. <a href="what-leaves-your-computer/">What leaves your computer</a>.</li>
-      <li><b>Other agents can drive it.</b> An MCP server lets Claude Code, Codex and Cursor use it.</li>
-      <li><b>Tested.</b> Over 300 automated tests; dependencies pinned to exact versions.</li>
-    </ul>
-
-    <h2>About the developer</h2>
-    <p><b>Param Singh</b>, B.E. Computer Science and Engineering student, builds and maintains VYOM. Portfolio: <a href="https://parambhattal.netlify.app/">parambhattal.netlify.app</a>.</p>
-    <p class="muted small">VYOM (व्योम, "sky" in Sanskrit) is a fork of <a href="https://github.com/walidboulanouar/freefall">Freefall</a> by Walid Boulanouar and contributors, under the MIT license. It runs on macOS 14 or later on Apple silicon; Windows and Linux are in preview.</p>
-
-    <h2>Read next</h2>
-    <ul class="links">
-      <li><a href="what-leaves-your-computer/">What leaves your computer</a><br><span class="muted small">Frames, audio and accessibility text, per provider.</span></li>
-    </ul>
-
-    <div class="cta">
-      <p>If VYOM is useful to you, star it on GitHub. It helps other people find it.</p>
-      <a class="btn" href="https://github.com/parambhattal/vyom">Star on GitHub</a>
+  <section class="block" id="developer">
+    <div class="wrap">
+      <h2>About the developer</h2>
+      <div class="dev">
+        <img src="assets/vyom-icon-256.png" alt="" width="120" height="120">
+        <div>
+          <h3>Param Singh</h3>
+          <p>B.E. Computer Science and Engineering student. Param builds and maintains VYOM: its name, its look and this edition of the app.</p>
+          <p>Portfolio: <a href="https://parambhattal.netlify.app/">parambhattal.netlify.app</a> · GitHub: <a href="https://github.com/Parambhattal">@Parambhattal</a></p>
+        </div>
+      </div>
     </div>
   </section>
 </main>
 
 <footer>
-  <nav class="wrap guides" aria-label="Guides"><a href="what-leaves-your-computer/">What leaves your computer</a> · Made by <a href="https://parambhattal.netlify.app/">Param Singh</a></nav>
   <div class="wrap">
-    <span>VYOM is open source under the MIT license. Not affiliated with OpenAI.</span>
-    <span><a href="https://github.com/parambhattal/vyom">GitHub</a> · <a href="llms.txt">llms.txt</a> · <a href="sitemap.xml">Sitemap</a></span>
+    <span>© 2026 Param Singh. VYOM is open source under the MIT license.</span>
+    <span>VYOM is a fork of <a href="https://github.com/walidboulanouar/freefall">Freefall</a> by Walid Boulanouar and contributors.</span>
+    <span><a href="what-leaves-your-computer/">Privacy</a> · <a href="https://github.com/Parambhattal/VYOM/issues">Report a problem</a> · <a href="llms.txt">llms.txt</a></span>
   </div>
 </footer>
+
+<script>
+(function () {
+  var REPO = "Parambhattal/VYOM";
+  var DL = "https://github.com/" + REPO + "/releases/latest/download/";
+
+  // Which system is this visitor on?
+  var ua = navigator.userAgent || "", plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
+  var os = /Win/i.test(plat) || /Windows/i.test(ua) ? "windows"
+         : /Mac/i.test(plat) || /Mac OS X/i.test(ua) ? (/iPhone|iPad/i.test(ua) ? null : "mac")
+         : /Linux/i.test(plat) && !/Android/i.test(ua) ? "linux" : null;
+  var names = { windows: "Windows", mac: "macOS", linux: "Linux" };
+  if (os) document.getElementById("card-" + os).classList.add("mine");
+
+  function setPrimary(asset, label, note) {
+    var a = document.getElementById("primary");
+    if (asset) a.href = DL + asset;
+    document.getElementById("primary-label").textContent = label;
+    document.getElementById("primary-note").textContent = note;
+  }
+
+  // Ask GitHub for the latest published release, and point the buttons at its files.
+  fetch("https://api.github.com/repos/" + REPO + "/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (rel) {
+      var have = {};
+      (rel.assets || []).forEach(function (x) { have[x.name] = x; });
+      document.querySelectorAll("a.dl").forEach(function (a) {
+        var f = have[a.dataset.asset];
+        if (f) { a.href = f.browser_download_url; a.title = (f.size / 1048576).toFixed(0) + " MB"; }
+        else { a.classList.add("off"); a.textContent = "Not in this release yet"; a.href = rel.html_url; }
+      });
+      var mine = os && document.querySelector("#card-" + os + " a.dl");
+      var asset = mine && mine.dataset.asset;
+      if (asset && have[asset]) {
+        setPrimary(asset, "Download for " + names[os], "VYOM " + rel.tag_name + " · " + (have[asset].size / 1048576).toFixed(0) + " MB · free");
+      } else {
+        setPrimary(null, "Download VYOM " + rel.tag_name, "Pick your system below.");
+        document.getElementById("primary").href = "#download";
+      }
+      document.getElementById("release-line").innerHTML = 'Latest: <a href="' + rel.html_url + '">VYOM ' + rel.tag_name +
+        "</a>. Every file has a checksum in <code>SHA256SUMS</code> on the release page.";
+    })
+    .catch(function () {
+      // No published release yet (or GitHub could not be reached).
+      setPrimary(null, "Get VYOM on GitHub", "The first installers are on their way. Until then, build it from the source code.");
+      document.getElementById("primary").href = "https://github.com/" + REPO + "#install";
+      document.querySelectorAll("a.dl").forEach(function (a) { a.classList.add("off"); a.textContent = "Coming soon"; a.href = "https://github.com/" + REPO + "/releases"; });
+    });
+
+  // Twinkling stars, drawn once per frame; still when the visitor prefers less motion.
+  var c = document.getElementById("stars"), g = c.getContext("2d"), stars = [], still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function size() {
+    var d = window.devicePixelRatio || 1; c.width = innerWidth * d; c.height = innerHeight * d; g.setTransform(d, 0, 0, d, 0, 0);
+    stars = []; for (var i = 0; i < Math.min(180, innerWidth / 7); i++)
+      stars.push({ x: Math.random() * innerWidth, y: Math.random() * innerHeight, r: Math.random() * 1.2 + .2, p: Math.random() * 6.28, s: Math.random() * .02 + .005 });
+  }
+  function draw() {
+    g.clearRect(0, 0, innerWidth, innerHeight);
+    stars.forEach(function (s) { s.p += s.s; g.globalAlpha = .25 + .55 * (still ? .5 : (Math.sin(s.p) + 1) / 2);
+      g.fillStyle = s.r > 1.1 ? "#9FE7F5" : "#FFFFFF"; g.beginPath(); g.arc(s.x, s.y, s.r, 0, 6.283); g.fill(); });
+    if (!still) requestAnimationFrame(draw);
+  }
+  addEventListener("resize", function () { size(); if (still) draw(); });
+  size(); draw();
+})();
+</script>
 </body>
 </html>

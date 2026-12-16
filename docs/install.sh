@@ -1,10 +1,10 @@
 #!/bin/sh
 # Install Vyom, the open-source voice and screen agent, in one line:
 #
-#   curl -fsSL https://parambhattal.github.io/vyom/install.sh | sh
+#   curl -fsSL https://parambhattal.github.io/VYOM/install.sh | sh
 #
 # macOS 14+: downloads Vyom-macOS.dmg from the latest release of
-# https://github.com/parambhattal/vyom, checks it against SHA256SUMS from the same release, copies
+# https://github.com/Parambhattal/VYOM, checks it against SHA256SUMS from the same release, copies
 # Vyom.app to /Applications (or ~/Applications when /Applications is not
 # writable), clears the download quarantine flag on that app only, and opens it.
 # Linux: puts the AppImage in ~/.local/bin/vyom after the same check.
@@ -20,7 +20,7 @@
 #   VYOM_OS, VYOM_ARCH   override uname (tests)
 set -eu
 
-REPO='parambhattal/vyom'
+REPO='Parambhattal/VYOM'
 DMG_NAME=Vyom-macOS.dmg
 APPIMAGE_NAME=Vyom-linux-x86_64.AppImage
 MSI_NAME=Vyom-windows-x64.msi

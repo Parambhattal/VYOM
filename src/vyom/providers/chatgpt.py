@@ -359,8 +359,7 @@ def launch_argv(codex: str, run: Callable[..., Any] = _run) -> list[str]:
     for name in names:  # every server, also those already off: the override is what we can prove
         if not _BARE_KEY.match(name):
             raise ProviderError(
-                f"cannot turn off the Codex MCP server {name!r} for Vyom; rename or disable "
-                "it in ~/.codex/config.toml"
+                f"cannot turn off the Codex MCP server {name!r} for Vyom; rename or disable it in ~/.codex/config.toml"
             )
         argv += ["-c", f"mcp_servers.{name}.enabled=false"]
     return argv

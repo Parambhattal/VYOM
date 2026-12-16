@@ -12,11 +12,11 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use serde_json::{Value, json};
 use vyom_lines::commands::{Elements, LineParser, Parsed, parse_line};
 use vyom_lines::draw::{asks_for_secret, strip_links};
 use vyom_lines::keys::{normalize_key, parse_combo};
 use vyom_pycompat::text::repr;
-use serde_json::{Value, json};
 
 const SENTINEL: &str = "\u{27e6}c\u{27e7}";
 const REPR_SENTINEL: &str = "\u{27e6}r\u{27e7}";

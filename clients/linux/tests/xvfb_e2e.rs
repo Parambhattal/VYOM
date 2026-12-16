@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use serde_json::Value;
 use vyom_client_core::backend::{Accessibility, AxAction, Capture, Input};
 use vyom_client_core::plan::PlannedEvent;
 use vyom_client_core::privacy::{CaptureScope, ProcessProbe, TargetBinding, element_table, plan_capture};
@@ -25,7 +26,6 @@ use vyom_linux::ax::AtspiAx;
 use vyom_linux::monitor::ChannelMonitor;
 use vyom_linux::proc::ProcProbe;
 use vyom_linux::x11::{X11, X11Capture, XTestInput, start_monitor};
-use serde_json::Value;
 
 fn enabled() -> bool {
     if std::env::var("VYOM_LINUX_E2E").as_deref() == Ok("1") {

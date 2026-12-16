@@ -194,10 +194,7 @@ mod tests {
         assert_eq!(bind_error(bind.clone(), DEFAULT_APP_ID, &Ok(())), bind);
         let e = bind_error(bind, "ai.vyom.app", &Err("App info not found".into()));
         assert!(e.starts_with("An app id is required; registering"), "{e}");
-        assert!(
-            e.contains("ai.vyom.app.desktop") && e.contains("VYOM_APP_ID"),
-            "{e}"
-        );
+        assert!(e.contains("ai.vyom.app.desktop") && e.contains("VYOM_APP_ID"), "{e}");
     }
     use vyom_client_core::safety::{Decision, InputArbiter};
 

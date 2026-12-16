@@ -70,9 +70,7 @@ def mac_release(tmp_path):
     app = src / "Vyom.app" / "Contents"
     (app / "MacOS").mkdir(parents=True)
     (app / "Info.plist").write_bytes(
-        plistlib.dumps(
-            {"CFBundleIdentifier": "test.vyom.fake", "CFBundleExecutable": "Vyom", "CFBundleVersion": "9.9"}
-        )
+        plistlib.dumps({"CFBundleIdentifier": "test.vyom.fake", "CFBundleExecutable": "Vyom", "CFBundleVersion": "9.9"})
     )
     exe = app / "MacOS" / "Vyom"
     exe.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")

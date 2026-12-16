@@ -24,11 +24,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use fancy_regex::Regex;
+use serde_json::{Value, json};
 use vyom_gate::keys::reported_name;
 use vyom_gate::pattern::{Flags, translate};
 use vyom_gate::pyclass;
 use vyom_gate::{Action, Command, Platform, Rules, Verdict, deny_text, normalize_for_deny, windows_deny_text};
-use serde_json::{Value, json};
 
 /// `tests/pending_rust.json`: rule cases (by input) and texts where Python
 /// is stricter until a Python gate fix is ported, each with its PR.

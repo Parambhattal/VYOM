@@ -5,10 +5,10 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
+use serde_json::{Value, json};
 use vyom_client_core::media::HEADER_BYTES;
 use vyom_client_core::privacy::{AxNode, CaptureScope, TargetBinding, element_table};
 use vyom_client_core::protocol::*;
-use serde_json::{Value, json};
 
 fn spec() -> Value {
     let mut dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));

@@ -3,6 +3,7 @@
 
 use std::time::{Duration, Instant};
 
+use serde_json::{Value, json};
 use vyom_client_core::backend::{AxAction, Input};
 use vyom_client_core::fakes::{self, FakeHandles};
 use vyom_client_core::media;
@@ -12,7 +13,6 @@ use vyom_client_core::protocol::*;
 use vyom_client_core::safety::{ConfirmPolicy, Decision, UserEvent, UserEventKind};
 use vyom_client_core::transport::{Incoming, MemTransport, Transport, mem_pair};
 use vyom_client_core::{Client, ClientConfig};
-use serde_json::{Value, json};
 
 const APP: TargetBinding = TargetBinding {
     pid: 4242,
@@ -465,10 +465,10 @@ fn each_capture_cycle_reads_the_live_display_layout() {
     // layout before it reads bounds, so the frame's region follows the
     // monitor instead of the startup coordinates (Private mode found no
     // target window there before).
-    use vyom_client_core::backend::{Capture, Frame};
-    use vyom_client_core::privacy::{CapturePlan, WindowInfo};
     use std::cell::Cell;
     use std::rc::Rc;
+    use vyom_client_core::backend::{Capture, Frame};
+    use vyom_client_core::privacy::{CapturePlan, WindowInfo};
 
     struct Moving {
         inner: fakes::FakeCapture,
@@ -563,11 +563,7 @@ fn session_create_carries_the_platform() {
         let (client_end, brain_end) = mem_pair();
         let mut b = Brain(brain_end);
         b.say("session.created", json!({"session": "s_2", "brain": "vyom/0.2"}));
-        let mut c = Client::new(
-            ClientConfig::new("vyom-test/0.1"),
-            client_end,
-            fakes::backends(None).0,
-        );
+        let mut c = Client::new(ClientConfig::new("vyom-test/0.1"), client_end, fakes::backends(None).0);
         c.start(Duration::from_secs(1)).unwrap();
         (c, b)
     };

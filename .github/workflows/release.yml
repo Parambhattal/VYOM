@@ -177,9 +177,10 @@ jobs:
 
   release:
     name: draft-release
-    needs: [dmg, appimage, msi]
-    # Publish whatever built: the Windows installer is required, the DMG and
-    # AppImage are added when their builds pass (the site shows only those present).
+    # Windows and Linux for now: the draft does not wait for the macOS DMG, whose
+    # runner can queue for a long time. The DMG job still builds and keeps its file
+    # as a workflow artifact; add `dmg` back here to ship it in the release.
+    needs: [appimage, msi]
     if: ${{ !cancelled() && needs.msi.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20

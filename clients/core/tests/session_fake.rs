@@ -1038,3 +1038,23 @@ fn off_target_window_hints_stay_gated_to_exact_windows_background_post_failures(
     assert_eq!(r[0]["error"], "no_target_app");
     assert!(c.refusal_hints().next().is_none());
 }
+
+#[test]
+fn an_observer_sees_labels_replies_and_where_the_pointer_would_go() {
+    use std::sync::{Arc, Mutex};
+    use vyom_client_core::Progress;
+    let (mut c, mut brain, _h) = session(Mode::DryRun, false);
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let sink = seen.clone();
+    c.set_observer(Box::new(move |p| sink.lock().unwrap().push(p)));
+    assert!(c.capture_once().unwrap());
+    brain.expect("media");
+    brain.expect(ev::FRAME_META);
+    brain.say(
+        ev::COMMANDS,
+        json!({"frame_seq": 1, "cmds": [{"cmd_id": "c1", "line": "click 10 20"}]}),
+    );
+    c.pump(T).unwrap();
+    brain.expect(ev::COMMAND_RESULTS);
+    assert_eq!(seen.lock().unwrap().as_slice(), [Progress::Point { x: 10.5, y: 20.5 }]);
+}

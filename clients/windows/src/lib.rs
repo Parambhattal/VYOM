@@ -31,6 +31,10 @@ pub mod winlist;
 #[cfg(windows)]
 pub mod win;
 
+/// The windowed app (`vyom-app.exe`): a task bar and the VYOM comet cursor.
+#[cfg(windows)]
+pub mod app;
+
 use vyom_client_core::fakes;
 use vyom_client_core::runner::{self, Args, FAKE_TARGET, RunHooks};
 

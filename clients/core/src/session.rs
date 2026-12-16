@@ -83,6 +83,21 @@ fn refusal_hint(events: &[plan::PlannedEvent]) -> Option<&'static str> {
     }
 }
 
+/// What a session shows while it runs, for a UI (the Windows app's cursor
+/// and task bar). Local only: nothing here goes to the brain.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Progress {
+    /// The brain's status label ("Thinking", "Working", "Listening", ...).
+    Label(String),
+    /// What the brain said to the user.
+    Say(String),
+    /// Where a planned pointer action lands, in global physical pixels.
+    Point { x: f64, y: f64 },
+}
+
+/// Receives [`Progress`] as it happens, from the session's thread.
+pub type Observer = Box<dyn FnMut(Progress) + Send>;
+
 pub struct Client<T: Transport> {
     pub cfg: ClientConfig,
     t: T,
@@ -115,6 +130,7 @@ pub struct Client<T: Transport> {
     pub results: Vec<CommandResult>,
     /// Local Windows diagnostics, kept separate from the session log and wire results.
     refusals: Vec<InputRefusal>,
+    observer: Option<Observer>,
 }
 
 impl<T: Transport> Client<T> {
@@ -144,6 +160,7 @@ impl<T: Transport> Client<T> {
             labels: Vec::new(),
             results: Vec::new(),
             refusals: Vec::new(),
+            observer: None,
         }
     }
 
@@ -346,8 +363,12 @@ impl<T: Transport> Client<T> {
                     self.release_input();
                 }
                 self.labels.push(l.label.clone());
+                self.observe(Progress::Label(l.label.clone()));
             }
-            BrainEvent::Say(s) => self.said.push(s.text.clone()),
+            BrainEvent::Say(s) => {
+                self.said.push(s.text.clone());
+                self.observe(Progress::Say(s.text.clone()));
+            }
             BrainEvent::Error(e) => self.log.push(format!("brain error {}: {}", e.code, e.message)),
             BrainEvent::Commands(c) => {
                 self.queue.extend(c.cmds.iter().cloned());
@@ -479,6 +500,12 @@ impl<T: Transport> Client<T> {
             .map(|(_, m)| *m)
             .ok_or("no_frame_mapping")?;
         let events = plan::plan(&line, &mapping)?;
+        if let Some((x, y)) = events.iter().find_map(|e| match e {
+            plan::PlannedEvent::MouseMove { x, y } => Some((*x, *y)),
+            _ => None,
+        }) {
+            self.observe(Progress::Point { x, y });
+        }
         if self.cfg.mode == Mode::DryRun {
             let planned: Vec<String> = events.iter().map(ToString::to_string).collect();
             return Ok(json!({ "via": "dry-run", "planned": planned }));
@@ -534,6 +561,17 @@ impl<T: Transport> Client<T> {
 
     /// The OS user-input monitor, polled between brain messages and before
     /// every command.
+    /// Report [`Progress`] to `observer` from now on.
+    pub fn set_observer(&mut self, observer: Observer) {
+        self.observer = Some(observer);
+    }
+
+    fn observe(&mut self, p: Progress) {
+        if let Some(o) = self.observer.as_mut() {
+            o(p);
+        }
+    }
+
     pub fn set_user_monitor(&mut self, monitor: UserMonitor) {
         self.monitor = Some(monitor);
     }

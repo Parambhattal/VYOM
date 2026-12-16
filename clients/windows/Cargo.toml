@@ -11,6 +11,12 @@ publish.workspace = true
 name = "vyom-windows"
 path = "src/main.rs"
 
+# The windowed app the Start menu opens: a task bar and the VYOM comet
+# cursor (no console window).
+[[bin]]
+name = "vyom-app"
+path = "src/bin/app.rs"
+
 # Win32 test target for the end-to-end test on windows-latest: a window with
 # a text field, a password field and a button. On other OSes it only says so.
 [[bin]]

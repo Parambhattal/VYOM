@@ -7,7 +7,7 @@
   installs the MSI silently and checks:
   - Apps and features lists Vyom (an uninstall entry named Vyom, with
     its version and the uninstall command);
-  - the Start menu entry "Vyom" points at vyom.cmd in the install folder;
+  - the Start menu entry "Vyom" points at bin\vyom-app.exe in the install folder;
   - the installed files are there, and the installed brain imports, with the
     parts of pywin32 that mcp uses;
   - bin\ is on the machine PATH, and vyom-brain.cmd and vyom-windows.exe
@@ -65,7 +65,7 @@ if ($Entry.Publisher -ne "Vyom") { throw "Apps and features: publisher '$($Entry
 if (-not ($Entry.UninstallString -match "MsiExec\.exe")) { throw "Apps and features: no uninstall command ($($Entry.UninstallString))" }
 Write-Host "Apps and features: $($Entry.DisplayName) $($Entry.DisplayVersion)"
 
-foreach ($f in @("vyom.cmd", "vyom-brain.cmd", "bin\vyom-brain.cmd", "bin\vyom-windows.exe", "brain\python\python.exe", "LICENSE.txt")) {
+foreach ($f in @("vyom.cmd", "vyom-brain.cmd", "bin\vyom-brain.cmd", "bin\vyom-windows.exe", "bin\vyom-app.exe", "brain\python\python.exe", "LICENSE.txt")) {
   if (-not (Test-Path -LiteralPath (Join-Path $InstallDir $f))) { throw "missing after install: $f" }
 }
 
@@ -107,7 +107,7 @@ if ($Launcher -match "[^\r]`n") { throw "vyom.cmd was installed with LF-only lin
 
 if (-not (Test-Path -LiteralPath $Shortcut)) { throw "no Start menu entry at $Shortcut" }
 $Link = (New-Object -ComObject WScript.Shell).CreateShortcut($Shortcut)
-$Want = Join-Path $InstallDir "vyom.cmd"
+$Want = Join-Path $InstallDir "bin\vyom-app.exe"
 if ($Link.TargetPath -ne $Want) { throw "the Start menu entry points at '$($Link.TargetPath)', expected '$Want'" }
 Write-Host "Start menu: Vyom -> $($Link.TargetPath)"
 

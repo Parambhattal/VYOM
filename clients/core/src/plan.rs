@@ -140,6 +140,14 @@ impl Held {
     pub fn keys(&self) -> &[String] {
         &self.keys
     }
+    /// Where the last posted move went (global points), if any.
+    pub fn pointer(&self) -> Option<(f64, f64)> {
+        self.pointer
+    }
+    /// True while a mouse button is held (a drag or a stroke in progress).
+    pub fn button_down(&self) -> bool {
+        !self.buttons.is_empty()
+    }
     /// Names for `computer.input.nack` `released` and `client.state` `held`
     /// (the macOS client's names: keys, then mouse_left and friends).
     pub fn names(&self) -> Vec<String> {

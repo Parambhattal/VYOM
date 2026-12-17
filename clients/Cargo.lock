@@ -776,7 +776,7 @@ checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "piper"
-version = "0.2.5"
+version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c835479a4443ded371d6c535cbfd8d31ad92c5d23ae9770a61bc155e4992a3c1"
 dependencies = [
@@ -1271,7 +1271,7 @@ checksum = "03c2856837ef78f57382f06b2b8563a2f512f7185d732608fd9176cb3b8edf0e"
 
 [[package]]
 name = "vyom-client-core"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "serde",
  "serde_json",
@@ -1281,7 +1281,7 @@ dependencies = [
 
 [[package]]
 name = "vyom-gate"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "fancy-regex",
  "regex",
@@ -1293,7 +1293,7 @@ dependencies = [
 
 [[package]]
 name = "vyom-lines"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "serde_json",
  "vyom-pycompat",
@@ -1301,7 +1301,7 @@ dependencies = [
 
 [[package]]
 name = "vyom-linux"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "jpeg-encoder",
  "pipewire",
@@ -1314,7 +1314,7 @@ dependencies = [
 
 [[package]]
 name = "vyom-protocol"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "serde",
  "serde_json",
@@ -1322,14 +1322,14 @@ dependencies = [
 
 [[package]]
 name = "vyom-pycompat"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "fancy-regex",
 ]
 
 [[package]]
 name = "vyom-windows"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "vyom-client-core",
  "windows",

@@ -211,3 +211,32 @@ def test_in_the_app_a_skipped_stroke_gets_no_command_id_and_does_not_stop_the_ta
     result, sent, brain = asyncio.run(run())
     assert len([line for line in sent if line.startswith("drag")]) == MAX_STROKES_PER_TURN
     assert result.status == "done" and not brain.killswitch.stopped
+
+
+# ------------------------------------------------------- room to finish a drawing
+
+
+def test_a_run_that_draws_gets_more_turns_and_time():
+    from vyom.brain.loop import DRAWING_MAX_SECONDS, DRAWING_MAX_TURNS
+
+    scripts = [_drags(MAX_STROKES_PER_TURN, y=100 + 40 * k) for k in range(4)] + ['done "drew it"\n']
+    brain, _, backend, _ = _live(scripts, max_turns=3)
+    told = []
+    brain.more_time = told.append
+    result = asyncio.run(brain.run("draw a fence"))
+    # Three turns would have cut the drawing off; it finished on the fifth.
+    assert result.status == "done" and result.turns == 5
+    assert _downs(backend) == 4 * MAX_STROKES_PER_TURN
+    assert brain.cfg.max_turns == DRAWING_MAX_TURNS and brain.cfg.max_seconds == DRAWING_MAX_SECONDS
+    assert told == [DRAWING_MAX_SECONDS], "the session's own timeout is told once"
+
+
+def test_a_run_without_strokes_keeps_its_limits():
+    brain, _, _, _ = _live(["click 100 100\n", "click 200 200\n", "click 300 300\n", 'done "ok"\n'], max_turns=3)
+    result = asyncio.run(brain.run("click around"))
+    assert result.status == "max_turns" and brain.cfg.max_turns == 3
+
+
+def test_the_prompt_asks_for_few_points_and_a_finished_drawing():
+    prompt = system_prompt(platform="windows", app_client=True)
+    assert "20 to 60 pixels apart" in prompt and "until every part is drawn" in prompt

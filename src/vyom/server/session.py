@@ -1057,7 +1057,10 @@ class Session:
         try:
             await self.publish_tasks()
             await self.label("Thinking")
-            async with asyncio.timeout(self.cfg.max_seconds):
+            began = asyncio.get_running_loop().time()
+            async with asyncio.timeout(self.cfg.max_seconds) as limit:
+                # A run that draws gets more time (loop.DRAWING_MAX_SECONDS).
+                b.more_time = lambda total: limit.reschedule(began + total)
                 await self.fresh()
                 self.planning = b
                 try:

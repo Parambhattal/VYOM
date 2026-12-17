@@ -206,6 +206,58 @@ pub fn pace_typing(events: &[PlannedEvent]) -> (Vec<PlannedEvent>, Vec<bool>) {
     (out, gap)
 }
 
+/// Pause after a button goes down and before it comes up, so apps that read
+/// the pointer on a timer (Paint, canvases in the browser) see the press.
+pub const BUTTON_SETTLE_MS: u64 = 12;
+/// While a button is held, a move is sent as steps this far apart (screen
+/// pixels), with `DRAG_STEP_MS` between them: a stroke, not one jump.
+pub const DRAG_STEP_PX: f64 = 10.0;
+pub const DRAG_STEP_MS: u64 = 4;
+pub const MAX_DRAG_STEPS: usize = 40;
+
+/// Mouse events as an app sees a hand draw them: a short settle after each
+/// button press and before each release, and every move made while a button
+/// is held split into small steps. `pointer` and `down` are where the
+/// pointer is and whether a button is held before these events (`Held`),
+/// since a stroke's `move` lines arrive one command at a time. Moves with no
+/// button held stay single jumps, so clicks are as fast as before.
+pub fn pace_mouse(events: &[PlannedEvent], pointer: Option<(f64, f64)>, down: bool) -> Vec<PlannedEvent> {
+    let mut out = Vec::with_capacity(events.len());
+    let (mut at, mut down) = (pointer, down);
+    for e in events {
+        match e {
+            PlannedEvent::MouseDown { .. } => {
+                out.push(e.clone());
+                out.push(PlannedEvent::Sleep { ms: BUTTON_SETTLE_MS });
+                down = true;
+            }
+            PlannedEvent::MouseUp { .. } => {
+                out.push(PlannedEvent::Sleep { ms: BUTTON_SETTLE_MS });
+                out.push(e.clone());
+                down = false;
+            }
+            PlannedEvent::MouseMove { x, y } => {
+                if let (true, Some((x0, y0))) = (down, at) {
+                    let steps = ((x - x0).hypot(y - y0) / DRAG_STEP_PX).ceil() as usize;
+                    let steps = steps.clamp(1, MAX_DRAG_STEPS);
+                    for k in 1..steps {
+                        let f = k as f64 / steps as f64;
+                        out.push(PlannedEvent::MouseMove {
+                            x: x0 + (x - x0) * f,
+                            y: y0 + (y - y0) * f,
+                        });
+                        out.push(PlannedEvent::Sleep { ms: DRAG_STEP_MS });
+                    }
+                }
+                out.push(e.clone());
+                at = Some((*x, *y));
+            }
+            _ => out.push(e.clone()),
+        }
+    }
+    out
+}
+
 /// What drive mode checks before each typed character after the first
 /// (#939 review): a 2,000-character line types for seconds, and Esc twice,
 /// a takeover, held modifiers and the window in front are otherwise only
@@ -369,7 +421,8 @@ pub fn drive(
     sleep: &mut dyn FnMut(u64),
     pause: &mut dyn FnMut(u64, &Held) -> Result<(), String>,
 ) -> Result<(), String> {
-    let (paced, gaps) = pace_typing(events);
+    let strokes = pace_mouse(events, held.pointer(), held.button_down());
+    let (paced, gaps) = pace_typing(&strokes);
     let events = &paced[..];
     let per_event: Vec<Vec<Record>> = events
         .iter()
@@ -784,7 +837,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(sent.len(), 2, "split at the sleep");
-        assert_eq!(slept, vec![5]);
+        // The batch's own sleep, then the settle after the button press.
+        assert_eq!(slept, vec![5, BUTTON_SETTLE_MS]);
         assert_eq!(held.names(), ["control", "mouse_left"]);
         // Release: button up, then ctrl up.
         let release = release_records(&held, SCREEN, &no_layout);
@@ -1236,6 +1290,49 @@ mod tests {
                 unit(b'c', 0),
                 unit(b'c', KEYEVENTF_KEYUP),
             ]
+        );
+    }
+
+    #[test]
+    fn a_drag_is_drawn_like_a_hand_draws_it() {
+        use PlannedEvent::*;
+        let left = Button::Left;
+        let drag = [
+            MouseMove { x: 0.0, y: 0.0 },
+            MouseDown { button: left },
+            MouseMove { x: 100.0, y: 0.0 },
+            MouseUp { button: left },
+        ];
+        let out = pace_mouse(&drag, None, false);
+        assert_eq!(out[1], MouseDown { button: left });
+        assert_eq!(out[2], Sleep { ms: BUTTON_SETTLE_MS });
+        let moves: Vec<f64> = out
+            .iter()
+            .filter_map(|e| match e {
+                MouseMove { x, .. } => Some(*x),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(moves.len(), 11, "the start, nine steps and the end");
+        assert!(moves.windows(2).all(|w| w[1] - w[0] <= DRAG_STEP_PX + 1e-9));
+        assert_eq!(out[out.len() - 2], Sleep { ms: BUTTON_SETTLE_MS });
+        assert_eq!(out.last(), Some(&MouseUp { button: left }));
+        // A stroke's next `move` line continues from where the last one went.
+        let next = pace_mouse(&[MouseMove { x: 100.0, y: 30.0 }], Some((100.0, 0.0)), true);
+        assert_eq!(next.iter().filter(|e| matches!(e, MouseMove { .. })).count(), 3);
+        // A click is untouched apart from the settle: no extra moves.
+        let click = [
+            MouseMove { x: 5.0, y: 5.0 },
+            MouseDown { button: left },
+            MouseUp { button: left },
+        ];
+        let out = pace_mouse(&click, Some((900.0, 900.0)), false);
+        assert_eq!(out.iter().filter(|e| matches!(e, MouseMove { .. })).count(), 1);
+        // Very long moves are capped.
+        let far = pace_mouse(&[MouseMove { x: 5000.0, y: 0.0 }], Some((0.0, 0.0)), true);
+        assert_eq!(
+            far.iter().filter(|e| matches!(e, MouseMove { .. })).count(),
+            MAX_DRAG_STEPS
         );
     }
 }

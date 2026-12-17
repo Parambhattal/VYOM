@@ -159,6 +159,13 @@ def sends_keys(cmd: Command) -> bool:
     return cmd.verb == "hold" and cmd.args.get("key") != "mouse"
 
 
+# A drawing needs many strokes and at most MAX_STROKES_PER_TURN go out per
+# turn, so a run that draws gets more turns and time than other Drive tasks.
+# Esc twice, a takeover and the repeat detector still stop it.
+DRAWING_MAX_TURNS = 24
+DRAWING_MAX_SECONDS = 360.0
+
+
 @dataclass
 class BrainConfig:
     max_turns: int = 6
@@ -772,6 +779,7 @@ class Brain:
                 return None
             return "an earlier line went past the drawing limit"
         if cmd.verb == "drag" or (cmd.verb == "hold" and cmd.args.get("key") == "mouse"):
+            self._room_to_draw()
             if self._turn_strokes >= MAX_STROKES_PER_TURN:
                 return f"more than {MAX_STROKES_PER_TURN} strokes in one turn"
             self._turn_strokes += 1
@@ -782,6 +790,18 @@ class Brain:
                 return f"more than {MAX_STROKE_POINTS} move points in one stroke"
             self._stroke_points += 1
         return None
+
+    def _room_to_draw(self) -> None:
+        """In Drive mode, the first stroke of a run raises its turn and time limits to the
+        drawing ones (never lowers them) and tells the session, whose own
+        timeout must follow (`more_time`)."""
+        if getattr(self, "_drawing", False) or self.cfg.dry_run or self.cfg.guide or self.cfg.background:
+            return
+        self._drawing = True
+        self.cfg.max_turns = max(self.cfg.max_turns, DRAWING_MAX_TURNS)
+        self.cfg.max_seconds = max(self.cfg.max_seconds, DRAWING_MAX_SECONDS)
+        if (more_time := getattr(self, "more_time", None)) is not None:
+            more_time(self.cfg.max_seconds)
 
     def _draw_refusal(self, cmd: Command) -> str | None:
         """Why a draw line may not go out (capability, limits), or None."""

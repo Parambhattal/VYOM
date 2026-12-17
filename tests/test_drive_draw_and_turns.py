@@ -55,7 +55,8 @@ def test_a_drawing_path_in_the_prompt_parses_and_runs_as_a_drag():
     """The lines the prompt teaches post a press, moves with the button down,
     and one release."""
     path = "hold mouse left\nmove 120 200\nmove 160 180\nmove 200 200\nrelease mouse\n"
-    brain, _, backend, _ = _live(["move 100 200\n" + path + 'done "drew it"\n'], max_turns=1)
+    # A run that draws gets more turns (loop.DRAWING_MAX_TURNS): later turns only say done.
+    brain, _, backend, _ = _live(["move 100 200\n" + path + 'done "drew it"\n', 'done "drew it"\n'], max_turns=1)
     asyncio.run(brain.run("draw a curve in the canvas"))
     kinds = [e.kind for e in backend.posted]
     assert kinds.count("mouse_down") == 1 and kinds.count("mouse_up") == 1

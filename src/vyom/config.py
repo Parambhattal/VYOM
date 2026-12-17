@@ -178,7 +178,7 @@ DRIVE_MAX_TURNS = 10
 @dataclass
 class Config:
     provider: str = "openrouter:google/gemini-3.1-flash-lite"
-    decider: str = "openai:gpt-6-luna"
+    decider: str = "openai:gpt-6-luna"  # DEFAULT_DECIDER
     dry_run: bool = True
 
     # capture
@@ -531,6 +531,25 @@ def default_stt(cfg: Config) -> str:
     if cfg.api_key("openrouter"):
         return "openrouter:google/gemini-3.1-flash-lite"
     return cfg.stt
+
+
+DEFAULT_DECIDER = "openai:gpt-6-luna"
+
+
+def done_checker(cfg: Config) -> str | None:
+    """A model to check that a task is really done, when the configured
+    decider cannot: the default decider needs an OpenAI key, and without one
+    every "done" came back unchecked ("step_done returned no verdict"). Then
+    the planner's own vendor answers that one question (OpenRouter, then
+    Gemini). Risk checks before each action keep the decider, or its fast
+    offline fallback. None: use the decider."""
+    if cfg.decider != DEFAULT_DECIDER or cfg.api_key("openai"):
+        return None
+    if cfg.api_key("openrouter"):
+        return "structured:openrouter:google/gemini-3.1-flash-lite"
+    if cfg.api_key("gemini"):
+        return "structured:gemini:gemini-3.1-flash-lite"
+    return None
 
 
 def split_spec(spec: str) -> tuple[str, str]:

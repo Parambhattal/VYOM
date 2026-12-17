@@ -24,7 +24,7 @@ from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..brain import BrainConfig
 from ..brain.prompt import BACKGROUND_HINT
 from ..commands import PIXELS
-from ..config import split_spec
+from ..config import done_checker, split_spec
 from ..platforms import PLATFORMS, resolve_platform  # `platform` in session.create (platforms.py)
 from ..capture.ring import FrameRing
 from ..clock import SessionClock
@@ -868,6 +868,12 @@ class Session:
                 decision = get_decider(decider or cfg.decider, cfg)
             except Exception:
                 decision = None  # no key yet: the gate's offline checker answers
+        verifier = None
+        if planning and decider is None and (spec := done_checker(cfg)):
+            try:
+                verifier = get_decider(spec, cfg)
+            except Exception as exc:  # a bad spec must not stop the task: the decider checks
+                log(f"done checker {spec} unavailable: {type(exc).__name__}")
         sink = WireSink(self, scripted=planning and scripted(provider or cfg.provider))
         sink.held.keys = list(self.state.get("held", []))
         guide = self.mode == "guide"
@@ -929,6 +935,7 @@ class Session:
                 "Earlier in this conversation (oldest first):\n"
                 + "\n".join(f"- User asked: {q!r}; you answered: {a}" for q, a in self.guide_history[-GUIDE_HISTORY:])
             )
+        b.verifier = verifier
         return b
 
     @property

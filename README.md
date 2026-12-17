@@ -149,7 +149,7 @@ cargo run --release --manifest-path clients\Cargo.toml -p vyom-windows --bin vyo
 
 Type a task in the bar and press Enter. By default VYOM previews: the comet shows where it would click. Click **Act: OFF** to switch it on (VYOM asks you once): then VYOM moves the mouse, clicks, types and opens apps (`open notepad`, `open chrome`, `open downloads`). Esc twice stops it; moving your mouse takes over. To speak a task, press **Ctrl+Shift+Space** (from any window) or click the 🎤 in the bar, say it, then press again to send. Speech uses the key you have: OpenAI's transcription with `OPENAI_API_KEY`, else Gemini with `GEMINI_API_KEY`, else an audio model on OpenRouter with `OPENROUTER_API_KEY` (choose one yourself with `setx VYOM_STT "openrouter:google/gemini-3.1-flash-lite"`). Say "search tmkoc on youtube" or "google weather delhi" to open the results straight away, or "refresh the computer" to refresh the desktop. Esc in the bar minimizes it; the x closes VYOM. The installed app (Start menu: Vyom) starts its own brain. If something goes wrong, the bar shows the first line of the error and `%TEMP%\vyom-app.log` has the rest.
 
-To build the installer yourself: `clients\windows\packaging\build-msi.ps1 -HostPython python -Version 0.2.7` (needs the .NET SDK for WiX). Usually you let GitHub build it: push a tag such as `v0.2.7`, and the Release workflow makes a draft release with `Vyom-windows-x64.msi`.
+To build the installer yourself: `clients\windows\packaging\build-msi.ps1 -HostPython python -Version 0.2.8` (needs the .NET SDK for WiX). Usually you let GitHub build it: push a tag such as `v0.2.8`, and the Release workflow makes a draft release with `Vyom-windows-x64.msi`.
 
 ## Command line
 

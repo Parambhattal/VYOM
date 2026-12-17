@@ -99,3 +99,37 @@ def test_openrouter_without_a_key_says_so():
     assert stt_mod.missing_key(t)
     with pytest.raises(stt_mod.MissingSTTKey):
         asyncio.run(t.transcribe(b"\x00\x00", 24000))
+
+
+def test_done_is_checked_by_the_planners_vendor_without_an_openai_key(monkeypatch):
+    from vyom.config import done_checker
+
+    for env in ("OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_KEY"):
+        monkeypatch.delenv(env, raising=False)
+    assert done_checker(Config()) is None, "no key at all: nothing to ask"
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    assert done_checker(Config()) == "structured:openrouter:google/gemini-3.1-flash-lite"
+    assert done_checker(Config(decider="local")) is None, "a chosen checker is kept"
+    monkeypatch.setenv("OPENAI_API_KEY", "k")
+    assert done_checker(Config()) is None, "the default checker works with an OpenAI key"
+
+
+def test_the_done_question_goes_to_the_verifier_and_risk_stays_with_the_decider():
+    from test_brain import _live, _screen_moves_after_each_action
+
+    from vyom.decide.fake import FakeDecider
+
+    brain, _, _, _ = _live(['click 100 100\ndone "clicked"\n'], max_turns=2, early_done_threshold=None)
+    _screen_moves_after_each_action(brain)
+    brain.decider = FakeDecider({"risk": 0, "step_done": 0.1})
+    seen = []
+
+    class Verifier(FakeDecider):
+        async def decide(self, questions, **kw):
+            seen.extend(q.name for q in questions)
+            return await super().decide(questions, **kw)
+
+    brain.verifier = Verifier({"step_done": 0.95})
+    result = asyncio.run(brain.run("click the button"))
+    assert result.status == "done", result.error
+    assert "step_done" in seen and "risk" not in seen

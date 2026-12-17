@@ -1071,3 +1071,39 @@ fn a_spoken_request_goes_as_audio_frames_then_audio_end() {
     brain.expect(ev::INPUT_AUDIO_END);
     assert!(c.send_audio(&[0u8; 3]).is_err(), "PCM16 is whole samples");
 }
+
+#[test]
+fn the_owner_proves_its_token_and_checks_the_brains_answer() {
+    use vyom_client_core::owner;
+    let token = "T".repeat(40);
+    let nonce = "N".repeat(40);
+    let start = |brain_proof: Option<String>| {
+        let (client_end, brain_end) = mem_pair();
+        let mut brain = Brain(brain_end);
+        let mut created = json!({"session": "s_1", "brain": "vyom/0.2"});
+        if let Some(p) = brain_proof {
+            created["owner_proof"] = json!(p);
+        }
+        brain.say("session.created", created);
+        let mut cfg = ClientConfig::new("vyom-windows/0.2");
+        cfg.mode = Mode::Drive;
+        cfg.drive_consent = true;
+        cfg.owner = Some((token.clone(), nonce.clone()));
+        let mut c = Client::new(cfg, client_end, fakes::backends(None).0);
+        let started = c.start(Duration::from_secs(1));
+        let create = brain.expect("session.create");
+        (started, create)
+    };
+    let (ok, create) = start(Some(owner::proof(&token, owner::BRAIN_ROLE, &nonce)));
+    assert!(ok.is_ok(), "{ok:?}");
+    assert_eq!(create["owner_nonce"], json!(nonce));
+    assert_eq!(
+        create["owner_proof"],
+        json!(owner::proof(&token, owner::APP_ROLE, &nonce))
+    );
+    assert_eq!(create["drive_consent"], json!(true));
+    assert!(!create.to_string().contains(&token), "the token itself is never sent");
+    // A brain that cannot answer (not the one this app started) is refused.
+    assert!(start(None).0.is_err());
+    assert!(start(Some(owner::proof(&token, owner::APP_ROLE, &nonce))).0.is_err());
+}

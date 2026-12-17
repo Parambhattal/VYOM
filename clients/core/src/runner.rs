@@ -34,6 +34,9 @@ pub struct Args {
     /// A spoken request instead of `text`: 24 kHz mono PCM16 (the apps' push
     /// to talk). Never from the command line.
     pub audio: Option<Vec<u8>>,
+    /// The token this app started the brain with, and a fresh nonce for this
+    /// session (crate::owner). Never from the command line.
+    pub owner: Option<(String, String)>,
 }
 
 pub fn parse_args(args: &[String]) -> Result<Args, String> {
@@ -46,6 +49,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
         seconds: 30,
         drive_consent: false,
         audio: None,
+        owner: None,
     };
     let mut it = args.iter();
     while let Some(flag) = it.next() {
@@ -190,6 +194,7 @@ pub fn run_with_progress(
     let mut cfg = ClientConfig::new(client_name);
     cfg.mode = a.mode;
     cfg.drive_consent = a.mode == Mode::Drive && a.drive_consent;
+    cfg.owner = a.owner.clone();
     if let Some(name) = &a.private {
         // Select once. Capture still checks the bound instance on every frame.
         let display = if cfg.platform.as_deref() == Some("windows") {

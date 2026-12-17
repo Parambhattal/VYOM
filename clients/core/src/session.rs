@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use crate::backend::{AxAction, Backends};
 use crate::lines::{self, Line};
 use crate::media::{self, MediaKind};
+use crate::owner;
 use crate::plan::{self, Mapping};
 use crate::privacy::{self, CaptureScope, FrameGuard, TargetBinding};
 use crate::protocol::*;
@@ -31,6 +32,9 @@ pub struct ClientConfig {
     /// `platform` in session.create (macos, windows, linux): the brain plans
     /// ctrl shortcuts on Windows and Linux. From the client name by default.
     pub platform: Option<String>,
+    /// The owner token and this session's nonce, when this app started the
+    /// brain (crate::owner). Only the owner may turn on Drive.
+    pub owner: Option<(String, String)>,
 }
 
 impl ClientConfig {
@@ -42,6 +46,7 @@ impl ClientConfig {
             drive_consent: false,
             confirm: ConfirmPolicy::Deny,
             platform: platform_of(client_name).map(str::to_string),
+            owner: None,
         }
     }
 }
@@ -221,11 +226,24 @@ impl<T: Transport> Client<T> {
             capabilities,
             drive_consent: (self.cfg.mode == Mode::Drive).then_some(self.cfg.drive_consent),
             platform: self.cfg.platform.clone(),
+            owner_nonce: self.cfg.owner.as_ref().map(|(_, nonce)| nonce.clone()),
+            owner_proof: self
+                .cfg
+                .owner
+                .as_ref()
+                .map(|(token, nonce)| owner::proof(token, owner::APP_ROLE, nonce)),
         };
         self.send(ev::SESSION_CREATE, &create)?;
         let deadline = Instant::now() + timeout;
         while Instant::now() < deadline {
             if let Some(BrainEvent::SessionCreated(c)) = self.pump(deadline - Instant::now())? {
+                // The owner checks the brain's half before sending anything else.
+                if let Some((token, nonce)) = &self.cfg.owner {
+                    let want = owner::proof(token, owner::BRAIN_ROLE, nonce);
+                    if !c.owner_proof.as_deref().is_some_and(|got| owner::same(got, &want)) {
+                        return Err("the brain did not prove it is the one this app started".into());
+                    }
+                }
                 return Ok(c);
             }
         }

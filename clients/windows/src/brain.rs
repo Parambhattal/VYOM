@@ -194,6 +194,18 @@ fn describe(status: ExitStatus) -> String {
 /// else) already listens, or there is no bundled brain: the run then
 /// connects, or says it cannot reach the brain, as before.
 pub fn ensure(url: &str, exe: &Path, wait: Duration) -> Result<Option<StartedBrain>, String> {
+    ensure_owned(url, exe, wait, None)
+}
+
+/// [`ensure`], and when this starts the brain, start it as the app's own
+/// with `owner_token` (public #958): it then serves only the client that
+/// proves the token, and lets that one turn on Drive.
+pub fn ensure_owned(
+    url: &str,
+    exe: &Path,
+    wait: Duration,
+    owner_token: Option<&str>,
+) -> Result<Option<StartedBrain>, String> {
     let addr = vyom_client_core::transport::loopback_addr(url)?;
     if listening(addr) {
         return Ok(None);
@@ -202,7 +214,11 @@ pub fn ensure(url: &str, exe: &Path, wait: Duration) -> Result<Option<StartedBra
         return Ok(None);
     };
     eprintln!("No brain is running at {addr}: starting the bundled brain. It stops when this run ends.");
-    StartedBrain::start(command(&python, addr), addr, wait).map(Some)
+    let mut cmd = command(&python, addr);
+    if let Some(token) = owner_token {
+        cmd.env("VYOM_OWNER_TOKEN", token);
+    }
+    StartedBrain::start(cmd, addr, wait).map(Some)
 }
 
 /// The hint added to "cannot reach the brain" when this client did not

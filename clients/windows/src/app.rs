@@ -34,6 +34,7 @@ use windows::Win32::Graphics::Gdi::{
     FillRect, GetDC, HBRUSH, HDC, HFONT, HGDIOBJ, InvalidateRect, OUT_DEFAULT_PRECIS, PAINTSTRUCT, PS_SOLID, ReleaseDC,
     RoundRect, SRCCOPY, SelectObject, SetBkColor, SetBkMode, SetTextColor, TRANSPARENT,
 };
+use windows::Win32::Security::Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetProcessDpiAwarenessContext,
@@ -100,6 +101,25 @@ enum UiEvent {
 static INBOX: Mutex<VecDeque<UiEvent>> = Mutex::new(VecDeque::new());
 static BAR: AtomicIsize = AtomicIsize::new(0);
 static BRAIN: Mutex<Option<brain::StartedBrain>> = Mutex::new(None);
+/// The token the brain was started with, when this app started it: every
+/// session proves it (vyom_client_core::owner), and only then may VYOM act.
+static OWNER_TOKEN: Mutex<Option<String>> = Mutex::new(None);
+
+/// 48 random letters and digits from the system's secure generator.
+fn random_secret() -> Result<String, String> {
+    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    let mut bytes = [0u8; 48];
+    // SAFETY: fills our own buffer.
+    unsafe { BCryptGenRandom(None, &mut bytes, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }
+        .ok()
+        .map_err(|e| format!("random: {e}"))?;
+    // 62 letters: the small bias of `% 62` does not matter for a nonce or a
+    // 285-bit token.
+    Ok(bytes
+        .iter()
+        .map(|b| ALPHABET[*b as usize % ALPHABET.len()] as char)
+        .collect())
+}
 
 fn post(e: UiEvent) {
     INBOX.lock().unwrap_or_else(|e| e.into_inner()).push_back(e);
@@ -316,11 +336,21 @@ pub fn run() -> Result<(), String> {
 
         std::thread::spawn(|| {
             let exe = std::env::current_exe().unwrap_or_default();
-            let result = brain::ensure(DEFAULT_BRAIN_URL, &exe, brain::START_WAIT).map(|started| {
-                let notes = started.as_ref().map(|b| b.notes()).unwrap_or_default();
-                *BRAIN.lock().unwrap_or_else(|e| e.into_inner()) = started;
-                notes
-            });
+            let token = random_secret().ok();
+            let result =
+                brain::ensure_owned(DEFAULT_BRAIN_URL, &exe, brain::START_WAIT, token.as_deref()).map(|started| {
+                    let mut notes = started.as_ref().map(|b| b.notes()).unwrap_or_default();
+                    if started.is_some() {
+                        *OWNER_TOKEN.lock().unwrap_or_else(|e| e.into_inner()) = token;
+                    } else {
+                        notes.insert(
+                            0,
+                            "note: another VYOM brain is running, so Act is off. Close it, then reopen VYOM.".into(),
+                        );
+                    }
+                    *BRAIN.lock().unwrap_or_else(|e| e.into_inner()) = started;
+                    notes
+                });
             post(UiEvent::BrainReady(result));
         });
 
@@ -725,7 +755,18 @@ fn run_task(request: Request, act: bool) -> Result<String, String> {
         Request::Text(text) => a.text = Some(text),
         Request::Audio(pcm) => a.audio = Some(pcm),
     }
+    let token = OWNER_TOKEN.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    if let Some(token) = token {
+        a.owner = Some((token, random_secret()?));
+    }
     if act {
+        if a.owner.is_none() {
+            return Err(
+                "Act needs VYOM's own brain, but another VYOM brain is running (for example from \
+                        vyom-brain.cmd). Close it, then close and reopen VYOM."
+                    .into(),
+            );
+        }
         a.mode = vyom_client_core::protocol::Mode::Drive;
         a.drive_consent = true;
     }

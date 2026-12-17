@@ -48,6 +48,11 @@ fn repo() -> PathBuf {
 }
 
 fn brain() -> Option<FakeBrain> {
+    brain_with_owner(None)
+}
+
+/// The fake brain, as an app's own brain when `token` is given.
+fn brain_with_owner(token: Option<&str>) -> Option<FakeBrain> {
     let Ok(python) = std::env::var("VYOM_PYTHON") else {
         eprintln!("skipped: set VYOM_PYTHON to a Python with the brain installed");
         return None;
@@ -55,7 +60,12 @@ fn brain() -> Option<FakeBrain> {
     let root = repo();
     let data = root.join(".scratch/fake-brain");
     std::fs::create_dir_all(&data).unwrap();
-    let mut child = Command::new(python)
+    let mut cmd = Command::new(python);
+    match token {
+        Some(t) => cmd.env("VYOM_OWNER_TOKEN", t),
+        None => cmd.env_remove("VYOM_OWNER_TOKEN"),
+    };
+    let mut child = cmd
         .arg(root.join("clients/scripts/fake_brain.py"))
         .arg("--data-dir")
         .arg(&data)
@@ -287,4 +297,27 @@ fn private_background_demo_with_the_real_brain_stays_on_the_target() {
     assert!(posted.iter().all(|(m, _)| *m == Mode::Background));
     assert!(h.ax_reads.borrow().iter().all(|r| *r == APP));
     assert!(!c.log.iter().any(|l| l.starts_with("brain error")), "{:?}", c.log);
+}
+
+#[test]
+fn drive_needs_the_owner_proof_and_the_real_brain_checks_it() {
+    let token = "Tok3n".repeat(8);
+    let Some(b) = brain_with_owner(Some(&token)) else {
+        return;
+    };
+    let drive = |owner: Option<(String, String)>| {
+        let mut cfg = ClientConfig::new("vyom-windows/0.2");
+        cfg.mode = Mode::Drive;
+        cfg.drive_consent = true;
+        cfg.owner = owner;
+        let t = WsTransport::connect(&b.url, Duration::from_secs(5)).unwrap();
+        let mut c = Client::new(cfg, t, fakes::backends(None).0);
+        c.start(Duration::from_secs(5)).map(|_| ())
+    };
+    // The app that started the brain: Drive is allowed, and the brain proves itself.
+    drive(Some((token.clone(), "N0nce".repeat(8)))).unwrap();
+    // Without the proof (the v0.2.3 Windows app): refused, the brain closes the session.
+    assert!(drive(None).is_err());
+    // A wrong token is refused too.
+    assert!(drive(Some(("Wr0ng".repeat(8), "N0nce2".repeat(6)))).is_err());
 }

@@ -1,7 +1,8 @@
 """The real brain with the scripted fake model, for client tests.
 
 Listens on a free loopback port, prints `PORT <n>`, and serves until stdin
-closes. No model, no key, no network beyond 127.0.0.1; the task store is in
+closes. With VYOM_OWNER_TOKEN set it serves only the client that proves
+that token, as a brain the app started does. No model, no key, no network beyond 127.0.0.1; the task store is in
 memory and nothing is written outside --data-dir.
 
     python clients/scripts/fake_brain.py --data-dir .scratch/fake-brain
@@ -14,12 +15,13 @@ import sys
 from websockets.asyncio.server import serve
 
 from vyom.config import Config
-from vyom.server import Hub
+from vyom.server import Hub, take_owner_token
 
 
 async def main(args) -> None:
     cfg = Config(provider=args.provider, decider="fake", stt="fake:search", data_dir=args.data_dir)
-    hub = Hub(cfg)
+    # As the app's brain when VYOM_OWNER_TOKEN is set (the owner proof).
+    hub = Hub(cfg, owner_token=take_owner_token())
     async with serve(hub.websocket, "127.0.0.1", 0, max_size=8 << 20, origins=[None]) as server:
         port = server.sockets[0].getsockname()[1]
         print(f"PORT {port}", flush=True)

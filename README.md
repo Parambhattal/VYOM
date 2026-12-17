@@ -526,10 +526,6 @@ make test                     # Python tests, then Swift tests (CI runs the same
 
 Param builds and maintains VYOM: the name, the VYOM brand (wordmark, orbit and comet-star cursor) and this edition of the app. Ideas, bugs and pull requests are welcome in the [issues](https://github.com/Parambhattal/VYOM/issues).
 
-## Credits
-
-VYOM is a fork of [Freefall](https://github.com/walidboulanouar/freefall) by Walid Boulanouar and the Freefall contributors, released under the MIT license. The agent engine (planner, decision model, safety gate, executor and clients) comes from Freefall; VYOM renames and rebrands it.
-
 ## License
 
 MIT. See [LICENSE](LICENSE). The original Freefall copyright notice is kept there, as the MIT license requires.

@@ -146,10 +146,12 @@ fn runner_distinguishes_a_connection_check_from_an_unfinished_request() {
     args.text = Some("show me a dry run".into());
     assert_eq!(request(&args).unwrap_err(), "timed out before the task ended");
 
-    // A typed click has no pointer. The brain stops this instant task before it can act.
+    // A typed click has no pointer. The brain stops this instant task before
+    // it can act, and the runner reports the brain's reason, not a bare stop.
     args.text = Some("click".into());
     args.seconds = 5;
-    assert_eq!(request(&args).unwrap_err(), "task stopped");
+    let why = request(&args).unwrap_err();
+    assert!(why.contains("Point at what to click"), "{why}");
 }
 
 #[test]

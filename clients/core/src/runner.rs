@@ -310,6 +310,9 @@ fn wait_for_task<T: Transport>(
     mut elapsed: impl FnMut() -> Duration,
 ) -> Result<(), String> {
     let mut last_frame = Duration::ZERO;
+    // The brain says why a task ended unfinished in an `error` event just
+    // before its `task.updated` stopped: that reason, not a bare "stopped".
+    let mut reason: Option<String> = None;
     loop {
         let remaining = budget.saturating_sub(elapsed());
         if remaining.is_zero() {
@@ -326,13 +329,16 @@ fn wait_for_task<T: Transport>(
         match &event {
             Some(BrainEvent::TaskUpdated(t)) => match t.state.as_str() {
                 "done" => return Ok(()),
-                "stopped" => return Err("task stopped".into()),
+                "stopped" => return Err(reason.take().unwrap_or_else(|| "task stopped".into())),
                 _ => {}
             },
             // A request that never became a task: speech not understood or
             // not transcribed, or no key for the model. Nothing more comes.
             Some(BrainEvent::Error(e)) if ENDS_REQUEST.contains(&e.code.as_str()) => {
                 return Err(e.message.clone());
+            }
+            Some(BrainEvent::Error(e)) if !e.message.trim().is_empty() => {
+                reason = Some(e.message.trim().to_string());
             }
             _ => {}
         }
@@ -401,10 +407,25 @@ mod tests {
             c.start(Duration::from_secs(1)).unwrap();
             c.capture_once().unwrap();
             for (i, state) in states.iter().enumerate() {
-                let task = json!({"task_id": 1, "state": state, "title": "test"});
-                brain
-                    .send_text(encode(ev::TASK_UPDATED, Some("s_1"), 1.0, i as u64 + 2, &task))
-                    .unwrap();
+                let seq = i as u64 + 2;
+                let frame = match state.strip_prefix("error:") {
+                    // The brain's reason, sent just before the task stops.
+                    Some(message) => encode(
+                        ev::ERROR,
+                        Some("s_1"),
+                        1.0,
+                        seq,
+                        &json!({"code": "max_turns", "message": message}),
+                    ),
+                    None => encode(
+                        ev::TASK_UPDATED,
+                        Some("s_1"),
+                        1.0,
+                        seq,
+                        &json!({"task_id": 1, "state": state, "title": "test"}),
+                    ),
+                };
+                brain.send_text(frame).unwrap();
             }
             // The first read reaches the one-second refresh boundary.
             let budget = Duration::from_secs(seconds);
@@ -416,6 +437,12 @@ mod tests {
         };
         check(&["done"], u64::MAX, Ok(()), 1);
         check(&["stopped"], 2, Err("task stopped".into()), 1);
+        check(
+            &["error:Stopped after 10 turns without finishing", "stopped"],
+            2,
+            Err("Stopped after 10 turns without finishing".into()),
+            2,
+        );
         check(&["active"], 1, Err(TASK_TIMEOUT.into()), 1);
         check(&["active", "done"], 2, Ok(()), 2);
     }

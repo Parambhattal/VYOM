@@ -145,6 +145,13 @@ impl StartedBrain {
         }
     }
 
+    /// The brain's last `n` printed lines (its task log: why a task ended,
+    /// model errors). The brain never prints keys.
+    pub fn recent(&self, n: usize) -> Vec<String> {
+        let lines = self.output.lock().unwrap_or_else(|e| e.into_inner());
+        lines[lines.len().saturating_sub(n)..].to_vec()
+    }
+
     /// What the brain printed, one `brain:` line each, for an error.
     fn printed(&self) -> String {
         let lines = self.output.lock().unwrap_or_else(|e| e.into_inner());

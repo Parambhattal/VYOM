@@ -872,6 +872,12 @@ fn drain_inbox() {
                     }
                     Err(e) => {
                         log(&format!("error: {e}"));
+                        // The brain's own lines say what led up to it.
+                        if let Some(b) = BRAIN.lock().unwrap_or_else(|p| p.into_inner()).as_ref() {
+                            for line in b.recent(25) {
+                                log(&format!("brain: {line}"));
+                            }
+                        }
                         set_status(
                             "That did not work.",
                             &format!("{} (full log: %TEMP%\\vyom-app.log)", first_line(&e)),

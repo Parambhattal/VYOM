@@ -149,7 +149,7 @@ cargo run --release --manifest-path clients\Cargo.toml -p vyom-windows --bin vyo
 
 Type a task in the bar and press Enter. Esc in the bar minimizes it; the x closes VYOM. The installed app (Start menu: Vyom) starts its own brain. If something goes wrong, the bar shows the first line of the error and `%TEMP%\vyom-app.log` has the rest.
 
-To build the installer yourself: `clients\windows\packaging\build-msi.ps1 -HostPython python -Version 0.2.0` (needs the .NET SDK for WiX). Usually you let GitHub build it: push a tag such as `v0.2.0`, and the Release workflow makes a draft release with `Vyom-windows-x64.msi`.
+To build the installer yourself: `clients\windows\packaging\build-msi.ps1 -HostPython python -Version 0.2.1` (needs the .NET SDK for WiX). Usually you let GitHub build it: push a tag such as `v0.2.1`, and the Release workflow makes a draft release with `Vyom-windows-x64.msi`.
 
 ## Command line
 

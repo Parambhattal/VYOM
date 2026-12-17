@@ -168,6 +168,8 @@ def check_base_url(vendor: str, url: str) -> None:
         )
 
 
+DEFAULT_PROVIDER = "openrouter:anthropic/claude-sonnet-5.5"
+
 # Turn limits when the user has not set max_turns. Drive tasks often need
 # more than six turns: 4 of 14 real Drive runs stopped at 6 before finishing.
 # The repeat detector and Esc twice still stop a run that goes nowhere.
@@ -177,7 +179,10 @@ DRIVE_MAX_TURNS = 10
 
 @dataclass
 class Config:
-    provider: str = "openrouter:google/gemini-3.1-flash-lite"
+    # A strong computer-use model plans: cheap models could not draw, write
+    # or message reliably. OpenRouter falls back to cheaper ones when it is
+    # unavailable (providers/openrouter.py). VYOM_PROVIDER picks another.
+    provider: str = DEFAULT_PROVIDER
     decider: str = "openai:gpt-6-luna"  # DEFAULT_DECIDER
     dry_run: bool = True
 
@@ -566,7 +571,7 @@ def done_checker(cfg: Config) -> str | None:
     if cfg.decider != DEFAULT_DECIDER or cfg.api_key("openai"):
         return None
     if cfg.api_key("openrouter"):
-        return "structured:openrouter:google/gemini-3.1-flash-lite"
+        return "structured:openrouter:anthropic/claude-haiku-5.5"
     if cfg.api_key("gemini"):
         return "structured:gemini:gemini-3.1-flash-lite"
     return None

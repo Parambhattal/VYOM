@@ -108,7 +108,7 @@ def test_done_is_checked_by_the_planners_vendor_without_an_openai_key(monkeypatc
         monkeypatch.delenv(env, raising=False)
     assert done_checker(Config()) is None, "no key at all: nothing to ask"
     monkeypatch.setenv("OPENROUTER_API_KEY", "k")
-    assert done_checker(Config()) == "structured:openrouter:google/gemini-3.1-flash-lite"
+    assert done_checker(Config()) == "structured:openrouter:anthropic/claude-haiku-5.5"
     assert done_checker(Config(decider="local")) is None, "a chosen checker is kept"
     monkeypatch.setenv("OPENAI_API_KEY", "k")
     assert done_checker(Config()) is None, "the default checker works with an OpenAI key"
@@ -182,3 +182,26 @@ def test_a_429_says_limit_or_credit_in_the_bar():
 
     text = _transcription_error("openai:gpt-4o-mini-transcribe", RuntimeError("STT HTTP 429: too many"))
     assert text == "Speech service limit or no credit (429)." and len(text) <= OVERLAY_CHARS
+
+
+def test_a_strong_model_plans_and_cheaper_ones_stand_in_when_it_is_unavailable():
+    """flash-lite could not draw, write long text or send a message reliably:
+    the default planner is a strong computer-use model, and OpenRouter falls
+    back to cheaper ones instead of failing the task."""
+    from vyom.config import DEFAULT_PROVIDER
+    from vyom.providers.openrouter import FALLBACK_MODELS, OpenRouterProvider
+
+    assert Config().provider == DEFAULT_PROVIDER == "openrouter:anthropic/claude-sonnet-5.5"
+    strong = OpenRouterProvider("anthropic/claude-sonnet-5.5", "k", "https://openrouter.ai/api/v1")
+    body = strong.payload([], [], 100)
+    assert body["models"] == ["anthropic/claude-sonnet-5.5", *FALLBACK_MODELS]
+    cheap = OpenRouterProvider("google/gemini-3.1-flash-lite", "k", "https://openrouter.ai/api/v1")
+    assert "models" not in cheap.payload([], [], 100)
+
+
+def test_the_prompt_says_how_to_send_a_message():
+    from vyom.brain.prompt import system_prompt
+
+    prompt = system_prompt(platform="windows")
+    assert 'open "WhatsApp"' in prompt and "Type a message" in prompt
+    assert "never message someone else" in prompt

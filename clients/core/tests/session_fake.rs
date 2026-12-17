@@ -209,6 +209,52 @@ fn confirmations_are_denied_and_queries_never_read_other_apps() {
 }
 
 #[test]
+fn an_asker_answers_confirmations_and_its_clicks_are_not_a_takeover() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    let (mut c, mut brain, _h) = session(Mode::DryRun, false);
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    let answers = Rc::new(RefCell::new(vec![false, true]));
+    let (log, next) = (asked.clone(), answers.clone());
+    c.set_asker(Box::new(move |summary| {
+        log.borrow_mut().push(summary.to_string());
+        next.borrow_mut().pop().unwrap()
+    }));
+    // The click on "Yes" lands in the monitor while the box is open.
+    let polls = Rc::new(RefCell::new(0));
+    let p = polls.clone();
+    c.set_user_monitor(Box::new(move || {
+        *p.borrow_mut() += 1;
+        vec![UserEvent {
+            kind: UserEventKind::MouseDown,
+            tag: 0,
+            t: 1.0,
+        }]
+    }));
+    brain.say(
+        "confirm.request",
+        json!({"confirm_id": "k1", "cmd_id": "c1", "summary": "press return (send)", "countdown_s": 60}),
+    );
+    c.pump(T).unwrap();
+    assert_eq!(
+        brain.expect("confirm.reply"),
+        json!({"confirm_id": "k1", "approved": true})
+    );
+    assert_eq!(*asked.borrow(), vec!["press return (send)".to_string()]);
+    assert_eq!(*polls.borrow(), 1, "the answer's input is drained");
+    assert!(!c.stopped());
+    brain.say(
+        "confirm.request",
+        json!({"confirm_id": "k2", "cmd_id": "c2", "summary": "press delete", "countdown_s": 60}),
+    );
+    c.pump(T).unwrap();
+    assert_eq!(
+        brain.expect("confirm.reply"),
+        json!({"confirm_id": "k2", "approved": false})
+    );
+}
+
+#[test]
 fn private_background_session_acts_on_the_target_without_the_pointer() {
     let (mut c, mut brain, h) = session(Mode::Background, true);
     h.tree.borrow_mut().extend([

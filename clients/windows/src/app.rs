@@ -46,15 +46,16 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateIconFromResourceEx, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, ES_AUTOHSCROLL,
     FindWindowW, GWL_EXSTYLE, GetCursorPos, GetForegroundWindow, GetMessageW, GetWindowLongPtrW, GetWindowRect,
     GetWindowTextLengthW, GetWindowTextW, HICON, HMENU, HTCAPTION, HTCLIENT, HWND_TOPMOST, ICON_BIG, ICON_SMALL,
-    IDC_ARROW, IDYES, IsIconic, LR_DEFAULTCOLOR, LWA_ALPHA, LoadCursorW, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO, MSG,
-    MessageBoxW, MoveWindow, PostMessageW, PostQuitMessage, RegisterClassW, SPI_GETWORKAREA, SW_HIDE, SW_RESTORE,
-    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SendMessageW,
-    SetForegroundWindow, SetLayeredWindowAttributes, SetTimer, SetWindowDisplayAffinity, SetWindowLongPtrW,
-    SetWindowPos, SetWindowTextW, ShowWindow, SystemParametersInfoW, TranslateMessage, ULW_ALPHA, UpdateLayeredWindow,
-    WDA_EXCLUDEFROMCAPTURE, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CTLCOLOREDIT, WM_DESTROY, WM_DPICHANGED,
-    WM_ERASEBKGND, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONUP, WM_NCHITTEST, WM_PAINT, WM_SETFONT, WM_SETICON, WM_TIMER,
-    WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_VISIBLE,
+    IDC_ARROW, IDYES, IsIconic, LR_DEFAULTCOLOR, LWA_ALPHA, LoadCursorW, MB_DEFBUTTON2, MB_ICONQUESTION,
+    MB_ICONWARNING, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO, MSG, MessageBoxW, MoveWindow, PostMessageW,
+    PostQuitMessage, RegisterClassW, SPI_GETWORKAREA, SW_HIDE, SW_RESTORE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SendMessageW, SetForegroundWindow,
+    SetLayeredWindowAttributes, SetTimer, SetWindowDisplayAffinity, SetWindowLongPtrW, SetWindowPos, SetWindowTextW,
+    ShowWindow, SystemParametersInfoW, TranslateMessage, ULW_ALPHA, UpdateLayeredWindow, WDA_EXCLUDEFROMCAPTURE,
+    WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CTLCOLOREDIT, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND, WM_HOTKEY,
+    WM_KEYDOWN, WM_LBUTTONUP, WM_NCHITTEST, WM_PAINT, WM_SETFONT, WM_SETICON, WM_TIMER, WNDCLASSW, WS_CHILD,
+    WS_CLIPCHILDREN, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_EX_TRANSPARENT, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_VISIBLE,
 };
 use windows::core::{PCWSTR, w};
 
@@ -1099,6 +1100,33 @@ fn orb_tick() {
     }
 }
 
+/// Yes or No from the user before VYOM sends, deletes or buys something.
+/// Runs on the task's thread; the window that was in front gets the focus
+/// back afterwards, so the next key goes where it should.
+fn ask_user(summary: &str) -> bool {
+    log(&format!("confirm: {summary}"));
+    let text: Vec<u16> = format!("VYOM wants to do this:\n\n{summary}\n\nAllow it? (No if you are not sure.)")
+        .encode_utf16()
+        .chain([0])
+        .collect();
+    // SAFETY: a modal message box with our own strings; a stale handle just fails.
+    unsafe {
+        let front = GetForegroundWindow();
+        let answer = MessageBoxW(
+            None,
+            PCWSTR(text.as_ptr()),
+            w!("VYOM: allow this?"),
+            MB_YESNO | MB_ICONQUESTION | MB_TOPMOST | MB_SETFOREGROUND | MB_DEFBUTTON2,
+        );
+        if !front.is_invalid() {
+            let _ = SetForegroundWindow(front);
+        }
+        let yes = answer == IDYES;
+        log(&format!("confirm: {}", if yes { "yes" } else { "no" }));
+        yes
+    }
+}
+
 /// A memory DC holding a `px` x `px` top-down 32-bit DIB, and its pixels.
 unsafe fn pixels(px: i32) -> (HDC, *mut core::ffi::c_void) {
     // SAFETY: a DIB section we own.
@@ -1185,6 +1213,8 @@ fn run_task(request: Request, act: bool) -> Result<String, String> {
     let hooks = RunHooks {
         target: FAKE_TARGET,
         user_events: Box::new(move || monitor.drain()),
+        // Sending, deleting, buying: VYOM asks you first, and does it on Yes.
+        ask: Some(Box::new(ask_user)),
     };
     let observer: Observer = Box::new(|p| post(UiEvent::Progress(p)));
     let mut said = Vec::new();

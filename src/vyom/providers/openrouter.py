@@ -9,6 +9,11 @@ from .base import Frame, Message, ProviderError
 from .openai_compatible import OpenAICompatibleProvider
 
 
+# When the chosen model is down, rate limited or out of the account's reach,
+# OpenRouter answers with these, in order, instead of failing the task.
+FALLBACK_MODELS = ("anthropic/claude-haiku-5.5", "google/gemini-3.1-flash-lite")
+
+
 class OpenRouterProvider(OpenAICompatibleProvider):
     vendor = "openrouter"
 
@@ -24,6 +29,8 @@ class OpenRouterProvider(OpenAICompatibleProvider):
         # Keep latency low: no reasoning tokens unless the model requires them.
         p["reasoning"] = {"enabled": False}
         p["usage"] = {"include": True}
+        if p.get("model") and p["model"] not in FALLBACK_MODELS:
+            p["models"] = [p["model"], *FALLBACK_MODELS]
         return p
 
 

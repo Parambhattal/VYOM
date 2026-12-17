@@ -692,7 +692,7 @@ public struct ErrorEvent: Codable, Equatable, Sendable {
 }
 
 public enum Vyom {
-    public static let version = "0.2.8"
+    public static let version = "0.2.9"
     public static let clientName = "Vyom.app/0.2"
     /// Value put in kCGEventSourceUserData on every event Vyom posts, so the
     /// listen-only tap can tell agent input from user input. Same as the Python core.

@@ -54,6 +54,10 @@ impl ClientConfig {
 /// Drains the user's input since the last call (the OS monitor).
 pub type UserMonitor = Box<dyn FnMut() -> Vec<UserEvent>>;
 
+/// Asks the user whether VYOM may do what `summary` says (send, delete,
+/// buy...). True means yes. Without one, `ClientConfig::confirm` answers.
+pub type Asker = Box<dyn FnMut(&str) -> bool>;
+
 const KEEP_FRAMES: usize = 16;
 const KEEP_TABLES: usize = 8;
 
@@ -139,6 +143,7 @@ pub struct Client<T: Transport> {
     /// Local Windows diagnostics, kept separate from the session log and wire results.
     refusals: Vec<InputRefusal>,
     observer: Option<Observer>,
+    asker: Option<Asker>,
 }
 
 impl<T: Transport> Client<T> {
@@ -169,6 +174,7 @@ impl<T: Transport> Client<T> {
             results: Vec::new(),
             refusals: Vec::new(),
             observer: None,
+            asker: None,
         }
     }
 
@@ -410,7 +416,19 @@ impl<T: Transport> Client<T> {
                 self.run_queue()?;
             }
             BrainEvent::ConfirmRequest(r) => {
-                let approved = self.cfg.confirm == ConfirmPolicy::Approve && !self.stopped;
+                let approved = if self.stopped {
+                    false
+                } else if let Some(ask) = self.asker.as_mut() {
+                    let yes = ask(&r.summary);
+                    // The clicks and keys that answered are not the user
+                    // taking over: drop them before VYOM acts again.
+                    if let Some(m) = self.monitor.as_mut() {
+                        let _ = m();
+                    }
+                    yes
+                } else {
+                    self.cfg.confirm == ConfirmPolicy::Approve
+                };
                 self.log.push(format!("confirm {:?}: {}", approved, r.summary));
                 self.send(
                     ev::CONFIRM_REPLY,
@@ -605,6 +623,11 @@ impl<T: Transport> Client<T> {
         if let Some(o) = self.observer.as_mut() {
             o(p);
         }
+    }
+
+    /// Ask the user each `confirm.request` (the Windows app shows Yes/No).
+    pub fn set_asker(&mut self, asker: Asker) {
+        self.asker = Some(asker);
     }
 
     pub fn set_user_monitor(&mut self, monitor: UserMonitor) {

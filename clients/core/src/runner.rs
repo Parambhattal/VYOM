@@ -16,7 +16,7 @@ use crate::backend::Backends;
 use crate::fakes;
 use crate::privacy::{CaptureScope, TargetBinding, private_display};
 use crate::protocol::{BrainEvent, DEFAULT_BRAIN_URL, Mode};
-use crate::session::{Client, ClientConfig, Observer, UserMonitor};
+use crate::session::{Asker, Client, ClientConfig, Observer, UserMonitor};
 use crate::transport::{Transport, WsTransport};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -139,6 +139,8 @@ pub struct RunHooks {
     /// between brain messages and before every command (Esc twice stops
     /// everything, other input takes over).
     pub user_events: UserMonitor,
+    /// Asks the user before sending, deleting or buying. None: denied.
+    pub ask: Option<Asker>,
 }
 
 impl RunHooks {
@@ -147,6 +149,7 @@ impl RunHooks {
         RunHooks {
             target: FAKE_TARGET,
             user_events: Box::new(Vec::new),
+            ask: None,
         }
     }
 }
@@ -216,6 +219,9 @@ pub fn run_with_progress(
     let t = WsTransport::connect(&a.brain, Duration::from_secs(5))?;
     let mut c = Client::new(cfg, t, backends);
     c.set_user_monitor(hooks.user_events);
+    if let Some(ask) = hooks.ask {
+        c.set_asker(ask);
+    }
     if let Some(p) = progress {
         c.set_observer(p);
     }

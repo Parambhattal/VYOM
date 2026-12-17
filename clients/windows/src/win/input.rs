@@ -321,8 +321,17 @@ fn open_app(name: &str) -> Result<&'static str, String> {
     }
     let home = env("USERPROFILE").unwrap_or_default();
     let links = crate::launch::shortcuts(&menus);
-    let what = crate::launch::resolve(name, &links, &home, &|p| p.exists())
+    let mut what = crate::launch::resolve(name, &links, &home, &|p| p.exists())
         .ok_or_else(|| format!("bad_command: cannot open {name:?}"))?;
+    // No shortcut file: Store apps (WhatsApp, Spotify...) live only in the
+    // Apps folder. A link or URI scheme stays as it is.
+    if let crate::launch::Launch::Command(c) = &what
+        && !crate::launch::is_link(c)
+        && !c.ends_with(':')
+        && let Some(id) = crate::launch::pick_app(name, &installed_apps())
+    {
+        what = crate::launch::Launch::Command(format!("shell:AppsFolder\\{id}"));
+    }
     let file: Vec<u16> = match &what {
         crate::launch::Launch::Path(p) => p.as_os_str().to_string_lossy().encode_utf16().chain(Some(0)).collect(),
         crate::launch::Launch::Command(c) => c.encode_utf16().chain(Some(0)).collect(),
@@ -344,6 +353,54 @@ fn open_app(name: &str) -> Result<&'static str, String> {
     }
     std::thread::sleep(Duration::from_millis(1500));
     Ok("shell")
+}
+
+/// Every app in Windows' Apps folder (the Start menu's All apps, Store
+/// apps included), as (display name, app id).
+fn installed_apps() -> Vec<(String, String)> {
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{
+        BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, IShellItem, KF_FLAG_DEFAULT, SHGetKnownFolderItem, SIGDN,
+        SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING,
+    };
+    let name_of = |item: &IShellItem, kind: SIGDN| -> Option<String> {
+        // SAFETY: the shell allocates the string; we copy and free it.
+        unsafe {
+            let p = item.GetDisplayName(kind).ok()?;
+            let s = p.to_string().ok();
+            CoTaskMemFree(Some(p.0 as *const _));
+            s
+        }
+    };
+    let mut apps = Vec::new();
+    // SAFETY: COM calls on this thread (COM is initialised by win::init).
+    unsafe {
+        let Ok(folder) = SHGetKnownFolderItem::<IShellItem>(&FOLDERID_AppsFolder, KF_FLAG_DEFAULT, None) else {
+            return apps;
+        };
+        let Ok(items) = folder.BindToHandler::<_, IEnumShellItems>(None, &BHID_EnumItems) else {
+            return apps;
+        };
+        loop {
+            let mut one = [None];
+            let mut got = 0u32;
+            if items.Next(&mut one, Some(&mut got)).is_err() || got == 0 {
+                break;
+            }
+            if let Some(item) = one[0].take()
+                && let (Some(shown), Some(id)) = (
+                    name_of(&item, SIGDN_NORMALDISPLAY),
+                    name_of(&item, SIGDN_PARENTRELATIVEPARSING),
+                )
+            {
+                apps.push((shown, id));
+            }
+            if apps.len() > 5000 {
+                break;
+            }
+        }
+    }
+    apps
 }
 
 type Records = fn(&Held, keys::VirtualScreen, &dyn Fn(char) -> Option<i16>) -> Vec<keys::Record>;

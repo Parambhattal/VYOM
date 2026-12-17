@@ -232,6 +232,7 @@ fn xvfb_end_to_end() {
         let hooks = RunHooks {
             target: real.target.unwrap_or(FAKE_TARGET),
             user_events: vyom_linux::user_monitor(monitor),
+            ask: None,
         };
         let out = runner::run_with(vyom_linux::CLIENT_NAME, &args, real.backends, hooks).unwrap();
         drop(brain.stdin.take());

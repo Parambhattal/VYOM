@@ -116,6 +116,35 @@ pub fn resolve(name: &str, shortcuts: &[PathBuf], home: &Path, exists: &dyn Fn(&
     Some(Launch::Command(cmd.to_string()))
 }
 
+/// The installed app named `name` in Windows' Apps folder (what the Start
+/// menu lists, Store apps such as WhatsApp included), as (display name,
+/// app id) pairs. Returns its app id: an exact name first, then a name that
+/// starts with it ("whatsapp" finds "WhatsApp Beta" only when there is no
+/// "WhatsApp"); the shortest wins.
+pub fn pick_app(name: &str, apps: &[(String, String)]) -> Option<String> {
+    let n = normalize(name);
+    if n.is_empty() {
+        return None;
+    }
+    let wanted = alias(&n).map(str::to_string).unwrap_or_else(|| n.clone());
+    let usable = |(shown, _): &&(String, String)| {
+        let s = normalize(shown);
+        !s.contains("uninstall") && !s.contains("readme") && !s.contains("help")
+    };
+    for key in [&n, &wanted] {
+        if let Some((_, id)) = apps.iter().filter(usable).find(|(shown, _)| normalize(shown) == **key) {
+            return Some(id.clone());
+        }
+    }
+    let mut close: Vec<&(String, String)> = apps
+        .iter()
+        .filter(usable)
+        .filter(|(shown, _)| normalize(shown).starts_with(&format!("{n} ")))
+        .collect();
+    close.sort_by_key(|(shown, _)| shown.len());
+    close.first().map(|(_, id)| id.clone())
+}
+
 /// An http, https or mailto address with nothing a shell or a quote could
 /// read differently: no spaces, quotes, angle brackets, carets or control
 /// characters.
@@ -219,5 +248,32 @@ mod tests {
         assert!(!is_link("file:///c:/windows"));
         // Not a link: the old rule still refuses shell characters.
         assert_eq!(resolve("calc & notepad", &[], &home, &|_| false), None);
+    }
+
+    #[test]
+    fn store_apps_are_found_by_name_in_the_apps_folder() {
+        let apps: Vec<(String, String)> = [
+            ("WhatsApp", "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App"),
+            ("WhatsApp Beta", "5319275A.51895FA4EA97F_cv1g1gvanyjgm!App"),
+            ("Spotify Music", "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"),
+            ("Uninstall Spotify", "x"),
+        ]
+        .iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect();
+        assert_eq!(
+            pick_app("WhatsApp", &apps).as_deref(),
+            Some("5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App")
+        );
+        assert_eq!(
+            pick_app("whatsapp.exe", &apps).as_deref(),
+            Some("5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App")
+        );
+        assert_eq!(
+            pick_app("spotify", &apps).as_deref(),
+            Some("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify")
+        );
+        assert_eq!(pick_app("telegram", &apps), None);
+        assert_eq!(pick_app("", &apps), None);
     }
 }

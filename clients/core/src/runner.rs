@@ -31,6 +31,9 @@ pub struct Args {
     /// (drive mode). Never set from the command line: `--mode drive` stays
     /// refused there, as no one is asked.
     pub drive_consent: bool,
+    /// A spoken request instead of `text`: 24 kHz mono PCM16 (the apps' push
+    /// to talk). Never from the command line.
+    pub audio: Option<Vec<u8>>,
 }
 
 pub fn parse_args(args: &[String]) -> Result<Args, String> {
@@ -42,6 +45,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
         fake: false,
         seconds: 30,
         drive_consent: false,
+        audio: None,
     };
     let mut it = args.iter();
     while let Some(flag) = it.next() {
@@ -180,7 +184,7 @@ pub fn run_with_progress(
     mut output: impl FnMut(String),
 ) -> Result<(), String> {
     // Don't submit a task the client would abandon at once.
-    if a.text.is_some() && a.seconds == 0 {
+    if (a.text.is_some() || a.audio.is_some()) && a.seconds == 0 {
         return Err(TASK_TIMEOUT.into());
     }
     let mut cfg = ClientConfig::new(client_name);
@@ -221,15 +225,20 @@ pub fn run_with_progress(
         // no trace: the run exited 0 with nothing on screen (#793).
         output("first capture sent no frame".into());
     }
-    let outcome = match &a.text {
-        None => {
-            output("no --text: connection check only".into());
-            Ok(())
+    let outcome = match (&a.text, &a.audio) {
+        (_, Some(pcm)) => {
+            c.send_audio(pcm)?;
+            let start = Instant::now();
+            wait_for_task(&mut c, Duration::from_secs(a.seconds), || start.elapsed())
         }
-        Some(text) => {
+        (Some(text), None) => {
             c.send_text(text)?;
             let start = Instant::now();
             wait_for_task(&mut c, Duration::from_secs(a.seconds), || start.elapsed())
+        }
+        (None, None) => {
+            output("no --text: connection check only".into());
+            Ok(())
         }
     };
     // Exit: let go of anything the agent still holds (the Drop does it too,
@@ -287,6 +296,9 @@ pub fn log_lines(prefix: &str, log: impl IntoIterator<Item = String>) -> Vec<Str
 /// pressed Esc twice (their own stop, reported as a line); an error when the
 /// brain stopped it or `budget` ran out. Polls take the remaining budget, so a
 /// huge `--seconds` never overflows an `Instant`.
+/// Brain error codes after which no task starts for the request.
+const ENDS_REQUEST: &[&str] = &["audio", "audio_empty", "audio_busy", "missing_key"];
+
 fn wait_for_task<T: Transport>(
     c: &mut Client<T>,
     budget: Duration,
@@ -306,12 +318,18 @@ fn wait_for_task<T: Transport>(
         if c.stopped() {
             return Ok(()); // Esc twice while a batch ran
         }
-        if let Some(BrainEvent::TaskUpdated(t)) = event {
-            match t.state.as_str() {
+        match &event {
+            Some(BrainEvent::TaskUpdated(t)) => match t.state.as_str() {
                 "done" => return Ok(()),
                 "stopped" => return Err("task stopped".into()),
                 _ => {}
+            },
+            // A request that never became a task: speech not understood or
+            // not transcribed, or no key for the model. Nothing more comes.
+            Some(BrainEvent::Error(e)) if ENDS_REQUEST.contains(&e.code.as_str()) => {
+                return Err(e.message.clone());
             }
+            _ => {}
         }
         // A read can cross both the refresh interval and the task timeout.
         let now = elapsed();

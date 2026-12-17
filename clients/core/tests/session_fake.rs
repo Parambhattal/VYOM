@@ -1058,3 +1058,16 @@ fn an_observer_sees_labels_replies_and_where_the_pointer_would_go() {
     brain.expect(ev::COMMAND_RESULTS);
     assert_eq!(seen.lock().unwrap().as_slice(), [Progress::Point { x: 10.5, y: 20.5 }]);
 }
+
+#[test]
+fn a_spoken_request_goes_as_audio_frames_then_audio_end() {
+    let (mut c, mut brain, _h) = session(Mode::DryRun, false);
+    // 250 ms of 24 kHz PCM16: three frames of at most 100 ms.
+    c.send_audio(&vec![0u8; 12_000]).unwrap();
+    for seq in 1..=3 {
+        let m = brain.expect("media");
+        assert_eq!((m["kind"].as_u64(), m["seq"].as_u64()), (Some(2), Some(seq)));
+    }
+    brain.expect(ev::INPUT_AUDIO_END);
+    assert!(c.send_audio(&[0u8; 3]).is_err(), "PCM16 is whole samples");
+}

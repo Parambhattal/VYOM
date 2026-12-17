@@ -1271,7 +1271,7 @@ checksum = "03c2856837ef78f57382f06b2b8563a2f512f7185d732608fd9176cb3b8edf0e"
 
 [[package]]
 name = "vyom-client-core"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -1281,7 +1281,7 @@ dependencies = [
 
 [[package]]
 name = "vyom-gate"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "fancy-regex",
  "regex",
@@ -1293,7 +1293,7 @@ dependencies = [
 
 [[package]]
 name = "vyom-lines"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "serde_json",
  "vyom-pycompat",
@@ -1301,7 +1301,7 @@ dependencies = [
 
 [[package]]
 name = "vyom-linux"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "jpeg-encoder",
  "pipewire",
@@ -1314,7 +1314,7 @@ dependencies = [
 
 [[package]]
 name = "vyom-protocol"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -1322,14 +1322,14 @@ dependencies = [
 
 [[package]]
 name = "vyom-pycompat"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "fancy-regex",
 ]
 
 [[package]]
 name = "vyom-windows"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "vyom-client-core",
  "windows",

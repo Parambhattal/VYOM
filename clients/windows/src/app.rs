@@ -29,16 +29,18 @@ use windows::Win32::Graphics::Dwm::{DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND
 use windows::Win32::Graphics::Gdi::{
     AC_SRC_ALPHA, AC_SRC_OVER, AlphaBlend, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION, BeginPaint, BitBlt,
     CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateCompatibleBitmap, CreateCompatibleDC, CreateDIBSection, CreateFontW,
-    CreatePen, CreateSolidBrush, DEFAULT_CHARSET, DIB_RGB_COLORS, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE,
-    DT_VCENTER, DeleteDC, DeleteObject, DrawTextW, EndPaint, FF_DONTCARE, FW_BOLD, FW_NORMAL, FillRect, GetDC, HBRUSH,
-    HDC, HFONT, HGDIOBJ, InvalidateRect, OUT_DEFAULT_PRECIS, PAINTSTRUCT, PS_SOLID, ReleaseDC, RoundRect, SRCCOPY,
-    SelectObject, SetBkColor, SetBkMode, SetTextColor, TRANSPARENT,
+    CreatePen, CreateSolidBrush, DEFAULT_CHARSET, DIB_RGB_COLORS, DT_CENTER, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX,
+    DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject, DrawTextW, Ellipse, EndPaint, FF_DONTCARE, FW_BOLD, FW_NORMAL,
+    FillRect, GetDC, HBRUSH, HDC, HFONT, HGDIOBJ, InvalidateRect, OUT_DEFAULT_PRECIS, PAINTSTRUCT, PS_SOLID, ReleaseDC,
+    RoundRect, SRCCOPY, SelectObject, SetBkColor, SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetProcessDpiAwarenessContext,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::{SetFocus, VK_ESCAPE, VK_RETURN};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, RegisterHotKey, SetFocus, VK_ESCAPE, VK_RETURN, VK_SPACE,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateIconFromResourceEx, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, ES_AUTOHSCROLL,
     FindWindowW, GWL_EXSTYLE, GetCursorPos, GetForegroundWindow, GetMessageW, GetWindowLongPtrW, GetWindowRect,
@@ -49,9 +51,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SetForegroundWindow, SetLayeredWindowAttributes, SetTimer, SetWindowDisplayAffinity, SetWindowLongPtrW,
     SetWindowPos, SetWindowTextW, ShowWindow, SystemParametersInfoW, TranslateMessage, ULW_ALPHA, UpdateLayeredWindow,
     WDA_EXCLUDEFROMCAPTURE, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CTLCOLOREDIT, WM_DESTROY, WM_DPICHANGED,
-    WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONUP, WM_NCHITTEST, WM_PAINT, WM_SETFONT, WM_SETICON, WM_TIMER, WNDCLASSW,
-    WS_CHILD, WS_CLIPCHILDREN, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_EX_TRANSPARENT, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_VISIBLE,
+    WM_ERASEBKGND, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONUP, WM_NCHITTEST, WM_PAINT, WM_SETFONT, WM_SETICON, WM_TIMER,
+    WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_VISIBLE,
 };
 use windows::core::{PCWSTR, w};
 
@@ -73,6 +75,7 @@ const BAR_W: i32 = 620;
 const BAR_H: i32 = 132;
 const EDIT_ID: i32 = 10;
 const TIMER_ID: usize = 1;
+const HOTKEY_TALK: i32 = 1;
 const WM_INBOX: u32 = WM_APP + 1;
 
 const BG: u32 = rgb(0x0B, 0x10, 0x20);
@@ -154,6 +157,14 @@ struct State {
     consented: bool,
     /// The last window in front that is not VYOM's: tasks start there.
     last_front: isize,
+    /// Push to talk in progress.
+    recording: Option<win::mic::Recorder>,
+}
+
+/// What the user asked: typed, or spoken (24 kHz mono PCM16).
+enum Request {
+    Text(String),
+    Audio(Vec<u8>),
 }
 
 thread_local! {
@@ -281,6 +292,7 @@ pub fn run() -> Result<(), String> {
                 act: false,
                 consented: false,
                 last_front: 0,
+                recording: None,
             })
         });
         layout(bar, true);
@@ -290,6 +302,17 @@ pub fn run() -> Result<(), String> {
         let _ = SetFocus(Some(edit));
         BAR.store(bar.0 as isize, Ordering::SeqCst);
         let _ = SetTimer(Some(bar), TIMER_ID, 16, None);
+        // Push to talk from any window.
+        if RegisterHotKey(
+            Some(bar),
+            HOTKEY_TALK,
+            MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT,
+            VK_SPACE.0 as u32,
+        )
+        .is_err()
+        {
+            log("voice: Ctrl+Shift+Space is taken by another app; use the mic button");
+        }
 
         std::thread::spawn(|| {
             let exe = std::env::current_exe().unwrap_or_default();
@@ -438,7 +461,7 @@ unsafe fn layout(bar: HWND, place: bool) {
             edit,
             field.left + pad,
             field.top + (field.bottom - field.top - inner_h) / 2,
-            field.right - field.left - 2 * pad,
+            field.right - field.left - 2 * pad - s(40),
             inner_h,
             true,
         );
@@ -462,6 +485,19 @@ fn close_rect(scale: f64) -> RECT {
         top: s(10),
         right: s(BAR_W - 14),
         bottom: s(40),
+    }
+}
+
+/// The mic button, at the right end of the task field.
+fn mic_rect(scale: f64) -> RECT {
+    let s = |v: i32| (v as f64 * scale).round() as i32;
+    let f = field_rect(scale);
+    let size = f.bottom - f.top - s(8);
+    RECT {
+        left: f.right - s(4) - size,
+        top: f.top + s(4),
+        right: f.right - s(4),
+        bottom: f.bottom - s(4),
     }
 }
 
@@ -570,33 +606,103 @@ fn submit() {
         let got = GetWindowTextW(edit, &mut buf).max(0) as usize;
         String::from_utf16_lossy(&buf[..got]).trim().to_string()
     };
-    if text.is_empty() {
-        return;
-    }
-    if running {
-        set_status("VYOM is busy with a task.", "Press Esc twice to stop it.", false);
-        return;
-    }
-    if !brain {
-        set_status(
-            "The brain is not ready yet.",
-            "Wait for it to start, then press Enter again.",
-            true,
-        );
+    if text.is_empty() || !can_start(running, brain) {
         return;
     }
     // SAFETY: our own edit control.
     unsafe {
         let _ = SetWindowTextW(edit, w!(""));
     }
+    begin(Request::Text(text.clone()), format!("“{text}”"));
+}
+
+/// Whether a new request may start now; says why not.
+fn can_start(running: bool, brain: bool) -> bool {
+    if running {
+        set_status("VYOM is busy with a task.", "Press Esc twice to stop it.", false);
+        return false;
+    }
+    if !brain {
+        set_status(
+            "The brain is not ready yet.",
+            "Wait for it to start, then try again.",
+            true,
+        );
+        return false;
+    }
+    true
+}
+
+/// Push to talk: the first press starts recording, the second sends it.
+fn toggle_mic() {
+    let Some((bar, brain, running, recording)) =
+        with(|st| (st.bar, st.brain == BrainState::Ready, st.running, st.recording.take()))
+    else {
+        return;
+    };
+    // SAFETY: shows our own bar if it was minimized.
+    unsafe {
+        if IsIconic(bar).as_bool() {
+            let _ = ShowWindow(bar, SW_SHOWNOACTIVATE);
+        }
+    }
+    if let Some(rec) = recording {
+        match rec.finish() {
+            // Less than about a third of a second: a tap, not speech.
+            Ok(pcm) if pcm.len() < (win::mic::RATE as usize * 2) / 3 => {
+                set_status(
+                    "I didn't hear anything.",
+                    "Press Ctrl+Shift+Space, speak, then press it again.",
+                    false,
+                );
+            }
+            Ok(pcm) => {
+                log(&format!(
+                    "voice: {} ms",
+                    pcm.len() * 1000 / (win::mic::RATE as usize * 2)
+                ));
+                begin(Request::Audio(pcm), "🎤 Heard you.".into());
+            }
+            Err(e) => {
+                log(&format!("voice: {e}"));
+                set_status("The microphone stopped.", &first_line(&e), true);
+            }
+        }
+        return;
+    }
+    if !can_start(running, brain) {
+        return;
+    }
+    match win::mic::Recorder::start() {
+        Ok(rec) => {
+            with(|st| st.recording = Some(rec));
+            set_status(
+                "🎤 Listening…",
+                "Say your task, then press Ctrl+Shift+Space or click the mic to send.",
+                false,
+            );
+        }
+        Err(e) => {
+            log(&format!("voice: {e}"));
+            set_status("Cannot use the microphone.", &first_line(&e), true);
+        }
+    }
+}
+
+/// Start a request on its own thread, in preview or (with Act on) drive mode.
+fn begin(request: Request, shown: String) {
     let (bar, act, front) = with(|st| {
         st.running = true;
         st.points.clear();
         (st.bar, st.act, st.last_front)
     })
     .unwrap_or_default();
-    set_status(&format!("“{text}”"), "Thinking… Press Esc twice to stop.", false);
-    log(&format!("task ({}): {text}", if act { "act" } else { "preview" }));
+    set_status(&shown, "Thinking… Press Esc twice to stop.", false);
+    let mode = if act { "act" } else { "preview" };
+    match &request {
+        Request::Text(text) => log(&format!("task ({mode}): {text}")),
+        Request::Audio(_) => log(&format!("task ({mode}): spoken")),
+    }
     if act {
         // VYOM's keys go to the window you were using, not to this bar.
         click_through(bar, true);
@@ -607,14 +713,18 @@ fn submit() {
             }
         }
     }
-    std::thread::spawn(move || post(UiEvent::Done(run_task(text, act))));
+    std::thread::spawn(move || post(UiEvent::Done(run_task(request, act))));
 }
 
 /// One task, on its own thread: preview (dry-run), or drive mode when the
 /// user turned Act on and agreed to it.
-fn run_task(text: String, act: bool) -> Result<String, String> {
+fn run_task(request: Request, act: bool) -> Result<String, String> {
     win::init()?;
-    let mut a = runner::parse_args(&["--text".into(), text, "--seconds".into(), TASK_SECONDS.into()])?;
+    let mut a = runner::parse_args(&["--seconds".into(), TASK_SECONDS.into()])?;
+    match request {
+        Request::Text(text) => a.text = Some(text),
+        Request::Audio(pcm) => a.audio = Some(pcm),
+    }
     if act {
         a.mode = vyom_client_core::protocol::Mode::Drive;
         a.drive_consent = true;
@@ -744,10 +854,11 @@ fn tick() {
         }
         let now = Instant::now();
         let s = st.scale;
-        if st.running && now.duration_since(st.last_frame) >= Duration::from_millis(70) {
+        let busy = st.running || st.recording.is_some();
+        if busy && now.duration_since(st.last_frame) >= Duration::from_millis(70) {
             st.frame = st.frame % ORBIT_FRAMES + 1;
             st.last_frame = now;
-        } else if !st.running {
+        } else if !busy {
             st.frame = 0;
         }
         if let Some(f) = &st.flight {
@@ -828,7 +939,7 @@ unsafe fn paint(bar: HWND) {
     unsafe {
         let mut ps = PAINTSTRUCT::default();
         let hdc = BeginPaint(bar, &mut ps);
-        let Some((scale, status, detail, error, sprite_dc, fonts, frame, act)) = with(|st| {
+        let Some((scale, status, detail, error, sprite_dc, fonts, frame, act, recording)) = with(|st| {
             (
                 st.scale,
                 st.status.clone(),
@@ -838,6 +949,7 @@ unsafe fn paint(bar: HWND) {
                 st.fonts,
                 st.frame,
                 st.act,
+                st.recording.is_some(),
             )
         }) else {
             let _ = EndPaint(bar, &ps);
@@ -976,6 +1088,29 @@ unsafe fn paint(bar: HWND) {
         let _ = DeleteObject(HGDIOBJ(fill.0));
         let _ = DeleteObject(HGDIOBJ(pen.0));
 
+        // The mic: red while listening.
+        let mic = mic_rect(scale);
+        let (mic_fill, mic_pen) = if recording { (RED, RED) } else { (BG, ACCENT) };
+        let fill = CreateSolidBrush(COLORREF(mic_fill));
+        let pen = CreatePen(PS_SOLID, s(1).max(1), COLORREF(mic_pen));
+        let ob = SelectObject(dc, HGDIOBJ(fill.0));
+        let op = SelectObject(dc, HGDIOBJ(pen.0));
+        let _ = Ellipse(dc, mic.left, mic.top, mic.right, mic.bottom);
+        SelectObject(dc, ob);
+        SelectObject(dc, op);
+        let _ = DeleteObject(HGDIOBJ(fill.0));
+        let _ = DeleteObject(HGDIOBJ(pen.0));
+        SelectObject(dc, HGDIOBJ(fonts[2].0));
+        SetTextColor(dc, COLORREF(TEXT));
+        let mut glyph: Vec<u16> = "🎤".encode_utf16().collect();
+        let mut r = mic;
+        DrawTextW(
+            dc,
+            &mut glyph,
+            &mut r,
+            DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX,
+        );
+
         let _ = BitBlt(hdc, 0, 0, w, h, Some(dc), 0, 0, SRCCOPY);
         SelectObject(dc, old);
         let _ = DeleteObject(HGDIOBJ(bmp.0));
@@ -1001,7 +1136,7 @@ extern "system" fn bar_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
             WM_TIMER => {
                 tick();
                 // The mark's moon turns while a task runs.
-                if with(|st| st.running).unwrap_or(false) && !IsIconic(hwnd).as_bool() {
+                if with(|st| st.running || st.recording.is_some()).unwrap_or(false) && !IsIconic(hwnd).as_bool() {
                     let scale = with(|st| st.scale).unwrap_or(1.0);
                     let s = |v: i32| (v as f64 * scale).round() as i32;
                     let mark = RECT {
@@ -1014,6 +1149,10 @@ extern "system" fn bar_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                 }
                 LRESULT(0)
             }
+            WM_HOTKEY if wparam.0 == HOTKEY_TALK as usize => {
+                toggle_mic();
+                LRESULT(0)
+            }
             WM_INBOX => {
                 drain_inbox();
                 LRESULT(0)
@@ -1024,7 +1163,9 @@ extern "system" fn bar_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                 let mut r = RECT::default();
                 let _ = GetWindowRect(hwnd, &mut r);
                 let scale = with(|st| st.scale).unwrap_or(1.0);
-                if inside(&close_rect(scale), x - r.left, y - r.top) || inside(&act_rect(scale), x - r.left, y - r.top)
+                if inside(&close_rect(scale), x - r.left, y - r.top)
+                    || inside(&act_rect(scale), x - r.left, y - r.top)
+                    || inside(&mic_rect(scale), x - r.left, y - r.top)
                 {
                     LRESULT(HTCLIENT as isize)
                 } else {
@@ -1040,6 +1181,8 @@ extern "system" fn bar_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                     let _ = DestroyWindow(hwnd);
                 } else if inside(&act_rect(scale), x, y) {
                     toggle_act();
+                } else if inside(&mic_rect(scale), x, y) {
+                    toggle_mic();
                 }
                 LRESULT(0)
             }

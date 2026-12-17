@@ -98,6 +98,9 @@ pub enum Progress {
 /// Receives [`Progress`] as it happens, from the session's thread.
 pub type Observer = Box<dyn FnMut(Progress) + Send>;
 
+/// 100 ms of 24 kHz mono PCM16.
+const AUDIO_CHUNK_BYTES: usize = 24_000 * 2 / 10;
+
 pub struct Client<T: Transport> {
     pub cfg: ClientConfig,
     t: T,
@@ -231,6 +234,20 @@ impl<T: Transport> Client<T> {
 
     pub fn send_text(&mut self, text: &str) -> Result<(), String> {
         self.send(ev::INPUT_TEXT_APPEND, &json!({ "text": text }))
+    }
+
+    /// Send a spoken request: 24 kHz mono PCM16 (little-endian) in 100 ms
+    /// frames, then `input.audio.end`. The brain transcribes it and runs it
+    /// as if it were typed.
+    pub fn send_audio(&mut self, pcm: &[u8]) -> Result<(), String> {
+        if pcm.len() % 2 != 0 {
+            return Err("audio: PCM16 needs an even number of bytes".into());
+        }
+        for (i, chunk) in pcm.chunks(AUDIO_CHUNK_BYTES).enumerate() {
+            let frame = media::encode(MediaKind::AudioIn, self.now(), i as u32 + 1, chunk);
+            self.t.send_binary(frame)?;
+        }
+        self.send(ev::INPUT_AUDIO_END, &json!({}))
     }
 
     /// Capture and send one frame if the scope allows it, then the target's

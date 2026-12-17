@@ -28,6 +28,7 @@ import math
 import re
 import time
 import wave
+from collections.abc import Callable
 from typing import Protocol
 
 import httpx
@@ -473,6 +474,59 @@ def voice_stays_local(config: Config) -> bool:
     model the brain runs itself ("Voice stays on this Mac"). Live mode, which
     streams the mic to its model, is refused then."""
     return split_spec(config.stt)[0] == LOCAL_VENDOR or is_local(config.stt)
+
+
+# Answers that mean "not with this account" (no credit, rate limit, bad or
+# disallowed key): another vendor's key may well work.
+_ACCOUNT_REFUSED = re.compile(r"\bSTT HTTP (401|402|403|429)\b")
+
+
+class FallbackSTT:
+    """Speech to text that tries the next service when one refuses the
+    account (HTTP 401, 402, 403, 429). Only built for the automatic choice
+    (config.stt_chain), never when the user picked a service, so audio goes
+    only where they allowed. Any other failure is raised at once."""
+
+    def __init__(self, stts: list):
+        self.stts = stts
+        self.name = stts[0].name
+        self.last_ms = 0.0
+
+    @property
+    def key_missing(self) -> bool:
+        return all(missing_key(s) for s in self.stts)
+
+    async def transcribe(self, pcm: bytes, rate: int) -> str:
+        refused: Exception | None = None
+        for stt in self.stts:
+            if missing_key(stt):
+                continue
+            try:
+                text = await stt.transcribe(pcm, rate)
+            except RuntimeError as exc:
+                if not _ACCOUNT_REFUSED.search(str(exc)):
+                    raise
+                refused = refused or exc
+                continue
+            self.name, self.last_ms = stt.name, getattr(stt, "last_ms", 0.0)
+            return text
+        if refused is not None:
+            raise refused
+        raise MissingSTTKey(self.stts[0].name)
+
+
+def make_voice_stt(config: Config, make: Callable[[str, Config], STT] | None = None) -> STT:
+    """Speech to text for push to talk: the configured service, followed by
+    the other services the user has keys for when the choice was automatic.
+    `make` builds one service (make_stt; the session passes its own name for
+    it, which tests replace)."""
+    from ..config import stt_chain
+
+    make = make or make_stt
+    specs = stt_chain(config)
+    if len(specs) == 1:
+        return make(specs[0], config)
+    return FallbackSTT([make(spec, config) for spec in specs])
 
 
 def make_stt(spec: str, config: Config) -> STT:

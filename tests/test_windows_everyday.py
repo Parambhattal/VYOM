@@ -133,3 +133,52 @@ def test_the_done_question_goes_to_the_verifier_and_risk_stays_with_the_decider(
     result = asyncio.run(brain.run("click the button"))
     assert result.status == "done", result.error
     assert "step_done" in seen and "risk" not in seen
+
+
+def test_voice_moves_on_when_a_service_refuses_the_account(monkeypatch):
+    from vyom.config import stt_chain
+
+    for env in ("OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_KEY", "VYOM_STT"):
+        monkeypatch.delenv(env, raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "k")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    cfg = Config()
+    assert stt_chain(cfg) == ["openai:gpt-4o-mini-transcribe", "openrouter:google/gemini-3.1-flash-lite"]
+    # A service the user chose is never followed by another.
+    assert stt_chain(Config(stt="groq:whisper-large-v3")) == ["groq:whisper-large-v3"]
+    monkeypatch.setenv("VYOM_STT", "openai:gpt-4o-mini-transcribe")
+    assert stt_chain(cfg) == ["openai:gpt-4o-mini-transcribe"]
+
+    class Refuses:
+        name = "openai:x"
+        key_missing = False
+
+        def __init__(self, status):
+            self.status = status
+
+        async def transcribe(self, pcm, rate):
+            raise RuntimeError(f"STT HTTP {self.status}: quota")
+
+    class Works:
+        name = "openrouter:y"
+        key_missing = False
+
+        async def transcribe(self, pcm, rate):
+            return "open notepad"
+
+    chain = stt_mod.FallbackSTT([Refuses(429), Works()])
+    assert asyncio.run(chain.transcribe(b"\x00\x00", 24000)) == "open notepad"
+    assert chain.name == "openrouter:y"
+    # Not an account problem (a server error): no second service.
+    with pytest.raises(RuntimeError, match="HTTP 500"):
+        asyncio.run(stt_mod.FallbackSTT([Refuses(500), Works()]).transcribe(b"\x00\x00", 24000))
+    # Every service refuses: the first refusal is what the user sees.
+    with pytest.raises(RuntimeError, match="HTTP 429"):
+        asyncio.run(stt_mod.FallbackSTT([Refuses(429), Refuses(402)]).transcribe(b"\x00\x00", 24000))
+
+
+def test_a_429_says_limit_or_credit_in_the_bar():
+    from vyom.server.session import OVERLAY_CHARS, _transcription_error
+
+    text = _transcription_error("openai:gpt-4o-mini-transcribe", RuntimeError("STT HTTP 429: too many"))
+    assert text == "Speech service limit or no credit (429)." and len(text) <= OVERLAY_CHARS

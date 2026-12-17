@@ -47,7 +47,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     FindWindowW, GWL_EXSTYLE, GetCursorPos, GetForegroundWindow, GetMessageW, GetWindowLongPtrW, GetWindowRect,
     GetWindowTextLengthW, GetWindowTextW, HICON, HMENU, HTCAPTION, HTCLIENT, HWND_TOPMOST, ICON_BIG, ICON_SMALL,
     IDC_ARROW, IDYES, IsIconic, LR_DEFAULTCOLOR, LWA_ALPHA, LoadCursorW, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO, MSG,
-    MessageBoxW, MoveWindow, PostMessageW, PostQuitMessage, RegisterClassW, SPI_GETWORKAREA, SW_RESTORE,
+    MessageBoxW, MoveWindow, PostMessageW, PostQuitMessage, RegisterClassW, SPI_GETWORKAREA, SW_HIDE, SW_RESTORE,
     SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SendMessageW,
     SetForegroundWindow, SetLayeredWindowAttributes, SetTimer, SetWindowDisplayAffinity, SetWindowLongPtrW,
     SetWindowPos, SetWindowTextW, ShowWindow, SystemParametersInfoW, TranslateMessage, ULW_ALPHA, UpdateLayeredWindow,
@@ -58,6 +58,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 
+use crate::orb::Orb;
 use crate::{CLIENT_NAME, brain, explain, win};
 
 /// The comet's frames, 64 x 64 premultiplied BGRA, top-down: frame 0 is the
@@ -67,6 +68,8 @@ const SPRITE: i32 = 64;
 /// The VYOM icon (PNG images in an .ico), for the taskbar and Alt+Tab.
 static ICON: &[u8] = include_bytes!("../../../assets/brand/vyom.ico");
 const ORBIT_FRAMES: usize = 12;
+/// The listening orb's size, in 96-DPI pixels.
+const ORB: i32 = 230;
 /// Where the comet's tip is in a frame (3/30 of the box).
 const TIP: f64 = SPRITE as f64 * 3.0 / 30.0;
 /// The longest a task may run.
@@ -77,6 +80,8 @@ const BAR_H: i32 = 132;
 const EDIT_ID: i32 = 10;
 const TIMER_ID: usize = 1;
 const HOTKEY_TALK: i32 = 1;
+/// A pause this long after words sends them.
+const PAUSE_TO_SEND: Duration = Duration::from_millis(1600);
 const WM_INBOX: u32 = WM_APP + 1;
 
 const BG: u32 = rgb(0x0B, 0x10, 0x20);
@@ -96,6 +101,8 @@ enum UiEvent {
     BrainReady(Result<Vec<String>, String>),
     Progress(Progress),
     Done(Result<String, String>),
+    /// What Windows speech heard, for listening session `.0`.
+    Heard(u64, win::speech::Heard),
 }
 
 static INBOX: Mutex<VecDeque<UiEvent>> = Mutex::new(VecDeque::new());
@@ -178,7 +185,49 @@ struct State {
     /// The last window in front that is not VYOM's: tasks start there.
     last_front: isize,
     /// Push to talk in progress.
-    recording: Option<win::mic::Recorder>,
+    listening: Option<Listening>,
+    /// Listening sessions so far: tells a late word from an old one apart.
+    listens: u64,
+    /// The orb shown while listening, and the window and pixels it is drawn in.
+    orb: Orb,
+    orb_win: HWND,
+    orb_dc: HDC,
+    orb_bits: usize,
+    orb_px: i32,
+    orb_drawn: Instant,
+    orb_shown: bool,
+}
+
+/// One push to talk. Windows speech turns it into words for free; the
+/// recording measures the voice for the orb, and is sent to the brain's
+/// cloud speech service only when Windows speech is not available.
+struct Listening {
+    id: u64,
+    dictation: Option<win::speech::Dictation>,
+    rec: Option<win::mic::Recorder>,
+    /// Finished phrases so far.
+    heard: String,
+    /// The phrase being spoken, as Windows guesses it.
+    partial: String,
+    began: Instant,
+    /// When words last came.
+    last: Option<Instant>,
+    /// When it was told to stop, waiting for the last words.
+    stopping: Option<Instant>,
+}
+
+impl Listening {
+    /// Everything heard, the unfinished phrase included.
+    fn words(&self) -> String {
+        let mut text = self.heard.clone();
+        if !self.partial.trim().is_empty() {
+            if !text.is_empty() {
+                text.push(' ');
+            }
+            text.push_str(self.partial.trim());
+        }
+        text
+    }
 }
 
 /// What the user asked: typed, or spoken (24 kHz mono PCM16).
@@ -222,6 +271,12 @@ pub fn run() -> Result<(), String> {
             lpfnWndProc: Some(overlay_proc),
             hInstance: instance.into(),
             lpszClassName: w!("VyomCursor"),
+            ..Default::default()
+        });
+        RegisterClassW(&WNDCLASSW {
+            lpfnWndProc: Some(overlay_proc),
+            hInstance: instance.into(),
+            lpszClassName: w!("VyomOrb"),
             ..Default::default()
         });
 
@@ -270,6 +325,23 @@ pub fn run() -> Result<(), String> {
             None,
         )
         .map_err(|e| e.to_string())?;
+        // The listening orb: shown above the bar while the mic is on.
+        let orb_win = CreateWindowExW(
+            WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            w!("VyomOrb"),
+            w!("VYOM listening"),
+            WS_POPUP,
+            0,
+            0,
+            ORB,
+            ORB,
+            None,
+            None,
+            Some(instance.into()),
+            None,
+        )
+        .map_err(|e| e.to_string())?;
+        let _ = SetWindowDisplayAffinity(orb_win, WDA_EXCLUDEFROMCAPTURE);
         for (kind, i) in [(ICON_BIG, big), (ICON_SMALL, small)] {
             if let Some(i) = i {
                 SendMessageW(bar, WM_SETICON, Some(WPARAM(kind as usize)), Some(LPARAM(i.0 as isize)));
@@ -312,7 +384,15 @@ pub fn run() -> Result<(), String> {
                 act: false,
                 consented: false,
                 last_front: 0,
-                recording: None,
+                listening: None,
+                listens: 0,
+                orb: Orb::default(),
+                orb_win,
+                orb_dc: HDC::default(),
+                orb_bits: 0,
+                orb_px: 0,
+                orb_drawn: Instant::now(),
+                orb_shown: false,
             })
         });
         layout(bar, true);
@@ -665,9 +745,14 @@ fn can_start(running: bool, brain: bool) -> bool {
 
 /// Push to talk: the first press starts recording, the second sends it.
 fn toggle_mic() {
-    let Some((bar, brain, running, recording)) =
-        with(|st| (st.bar, st.brain == BrainState::Ready, st.running, st.recording.take()))
-    else {
+    let Some((bar, brain, running, listening)) = with(|st| {
+        (
+            st.bar,
+            st.brain == BrainState::Ready,
+            st.running,
+            st.listening.is_some(),
+        )
+    }) else {
         return;
     };
     // SAFETY: shows our own bar if it was minimized.
@@ -676,45 +761,370 @@ fn toggle_mic() {
             let _ = ShowWindow(bar, SW_SHOWNOACTIVATE);
         }
     }
-    if let Some(rec) = recording {
-        match rec.finish() {
-            // Less than about a third of a second: a tap, not speech.
-            Ok(pcm) if pcm.len() < (win::mic::RATE as usize * 2) / 3 => {
-                set_status(
-                    "I didn't hear anything.",
-                    "Press Ctrl+Shift+Space, speak, then press it again.",
-                    false,
-                );
-            }
-            Ok(pcm) => {
-                log(&format!(
-                    "voice: {} ms",
-                    pcm.len() * 1000 / (win::mic::RATE as usize * 2)
-                ));
-                begin(Request::Audio(pcm), "🎤 Heard you.".into());
-            }
-            Err(e) => {
-                log(&format!("voice: {e}"));
-                set_status("The microphone stopped.", &first_line(&e), true);
-            }
-        }
+    if listening {
+        stop_listening();
         return;
     }
     if !can_start(running, brain) {
         return;
     }
-    match win::mic::Recorder::start() {
-        Ok(rec) => {
-            with(|st| st.recording = Some(rec));
+    let id = with(|st| {
+        st.listens += 1;
+        st.listens
+    })
+    .unwrap_or(0);
+    // The recording measures the voice for the orb, and is the fallback.
+    let rec = match win::mic::Recorder::start() {
+        Ok(rec) => Some(rec),
+        Err(e) => {
+            log(&format!("voice: {e}"));
+            None
+        }
+    };
+    let dictation = match win::speech::Dictation::start(move |heard| post(UiEvent::Heard(id, heard))) {
+        Ok(d) => Some(d),
+        Err(e) => {
+            log(&format!("voice: {e}"));
+            None
+        }
+    };
+    if rec.is_none() && dictation.is_none() {
+        set_status(
+            "Cannot use the microphone.",
+            "Check Settings > Privacy & security > Microphone.",
+            true,
+        );
+        return;
+    }
+    let cloud_only = dictation.is_none();
+    with(|st| {
+        st.listening = Some(Listening {
+            id,
+            dictation,
+            rec,
+            heard: String::new(),
+            partial: String::new(),
+            began: Instant::now(),
+            last: None,
+            stopping: None,
+        })
+    });
+    if cloud_only {
+        set_status(
+            "🎤 Listening…",
+            "Say your task, then press Ctrl+Shift+Space or click the mic to send.",
+            false,
+        );
+    } else {
+        set_status(
+            "🎤 Listening… speak now",
+            "Just talk. VYOM sends it when you pause (or click the mic).",
+            false,
+        );
+    }
+}
+
+/// The mic was pressed again, or the speaker paused: finish listening.
+fn stop_listening() {
+    let Some(cloud) = with(|st| match st.listening.as_mut() {
+        Some(l) if l.dictation.is_some() => {
+            if l.stopping.is_none() {
+                l.stopping = Some(Instant::now());
+                if let Some(d) = &l.dictation {
+                    d.stop();
+                }
+            }
+            false
+        }
+        Some(_) => true,
+        None => false,
+    }) else {
+        return;
+    };
+    if cloud {
+        send_recording();
+    } else {
+        let words = with(|st| st.listening.as_ref().map(|l| l.words()).unwrap_or_default()).unwrap_or_default();
+        set_status("🎤 Got it…", &words, false);
+    }
+}
+
+/// Without Windows speech: send the recording to the brain to transcribe.
+fn send_recording() {
+    let Some(Some(listening)) = with(|st| st.listening.take()) else {
+        return;
+    };
+    let Some(rec) = listening.rec else {
+        set_status("I didn't hear anything.", "Press Ctrl+Shift+Space and speak.", false);
+        return;
+    };
+    match rec.finish() {
+        // Less than about a third of a second: a tap, not speech.
+        Ok(pcm) if pcm.len() < (win::mic::RATE as usize * 2) / 3 => {
             set_status(
-                "🎤 Listening…",
-                "Say your task, then press Ctrl+Shift+Space or click the mic to send.",
+                "I didn't hear anything.",
+                "Press Ctrl+Shift+Space, speak, then press it again.",
                 false,
             );
         }
+        Ok(pcm) => {
+            log(&format!(
+                "voice: {} ms, sent to the brain",
+                pcm.len() * 1000 / (win::mic::RATE as usize * 2)
+            ));
+            begin(Request::Audio(pcm), "🎤 Heard you.".into());
+        }
         Err(e) => {
             log(&format!("voice: {e}"));
-            set_status("Cannot use the microphone.", &first_line(&e), true);
+            set_status("The microphone stopped.", &first_line(&e), true);
+        }
+    }
+}
+
+/// Windows speech is done: send what it heard as the task.
+fn finish_listening() {
+    let Some(Some(listening)) = with(|st| st.listening.take()) else {
+        return;
+    };
+    let text = listening.words().trim().to_string();
+    // Stops the recording; its audio is not needed.
+    drop(listening);
+    if text.is_empty() {
+        set_status(
+            "I didn't hear anything.",
+            "Press Ctrl+Shift+Space (or the mic) and speak.",
+            false,
+        );
+        return;
+    }
+    log(&format!("voice (Windows speech): {text}"));
+    begin(Request::Text(text.clone()), format!("🎤 “{}”", short(&text, 60)));
+}
+
+/// What Windows speech said, for the listening session `id`.
+fn heard(id: u64, heard: win::speech::Heard) {
+    use win::speech::Heard;
+    let Some(Some(current)) = with(|st| st.listening.as_ref().map(|l| l.id == id && l.dictation.is_some())) else {
+        return;
+    };
+    if !current {
+        return;
+    }
+    match heard {
+        Heard::Partial(text) => {
+            let words = with(|st| {
+                let l = st.listening.as_mut()?;
+                l.partial = text;
+                l.last = Some(Instant::now());
+                Some(l.words())
+            })
+            .flatten()
+            .unwrap_or_default();
+            set_status("🎤 Listening…", &words, false);
+        }
+        Heard::Final(text) => {
+            let words = with(|st| {
+                let l = st.listening.as_mut()?;
+                if !l.heard.is_empty() {
+                    l.heard.push(' ');
+                }
+                l.heard.push_str(&text);
+                l.partial.clear();
+                l.last = Some(Instant::now());
+                Some(l.words())
+            })
+            .flatten()
+            .unwrap_or_default();
+            set_status("🎤 Listening…", &words, false);
+        }
+        Heard::Ended(Ok(())) => finish_listening(),
+        Heard::Ended(Err(e)) => {
+            log(&format!("voice: {e}"));
+            let (words, has_rec) = with(|st| {
+                st.listening
+                    .as_mut()
+                    .map(|l| {
+                        l.dictation = None;
+                        (l.words(), l.rec.is_some())
+                    })
+                    .unwrap_or_default()
+            })
+            .unwrap_or_default();
+            if !words.trim().is_empty() {
+                // It heard something before it stopped: use that.
+                finish_listening();
+            } else if has_rec {
+                // Keep recording: the brain's speech service can still take it.
+                set_status(
+                    "🎤 Listening (cloud speech)…",
+                    &format!("{e} Or speak now and click the mic to send."),
+                    true,
+                );
+            } else {
+                with(|st| st.listening = None);
+                set_status("Voice is not available.", &e, true);
+            }
+        }
+    }
+}
+
+/// While listening with Windows speech: send when the speaker pauses.
+fn listen_tick() {
+    let Some(Some((stop, give_up))) = with(|st| {
+        let l = st.listening.as_ref()?;
+        l.dictation.as_ref()?;
+        let now = Instant::now();
+        if let Some(asked) = l.stopping {
+            // Windows did not answer the stop: go with what it heard.
+            return Some((false, now.duration_since(asked) > Duration::from_secs(4)));
+        }
+        let quiet = now.duration_since(l.last.unwrap_or(l.began));
+        let stop = if !l.heard.is_empty() {
+            quiet > PAUSE_TO_SEND
+        } else if !l.partial.is_empty() {
+            quiet > Duration::from_secs(3)
+        } else {
+            quiet > Duration::from_secs(12)
+        };
+        Some((stop, false))
+    }) else {
+        return;
+    };
+    if give_up {
+        finish_listening();
+    } else if stop {
+        stop_listening();
+    }
+}
+
+/// `text` cut to `max` characters.
+fn short(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_string();
+    }
+    let cut: String = text.chars().take(max.saturating_sub(1)).collect();
+    format!("{}…", cut.trim_end())
+}
+
+/// Animate the listening orb above the bar.
+fn orb_tick() {
+    let Some(Some(job)) = with(|st| {
+        let now = Instant::now();
+        let dt = now.duration_since(st.orb_drawn);
+        // 30 frames a second is smooth enough and spares the CPU.
+        if dt < Duration::from_millis(30) {
+            return None;
+        }
+        st.orb_drawn = now;
+        let on = st.listening.is_some();
+        let level = st
+            .listening
+            .as_ref()
+            .and_then(|l| l.rec.as_ref())
+            .map(|r| r.level())
+            .unwrap_or(0.0);
+        st.orb.step(dt.as_secs_f32(), level, on);
+        if !st.orb.visible() {
+            if st.orb_shown {
+                st.orb_shown = false;
+                // SAFETY: hides our own window.
+                unsafe {
+                    let _ = ShowWindow(st.orb_win, SW_HIDE);
+                }
+            }
+            return None;
+        }
+        let px = (ORB as f64 * st.scale).round() as i32;
+        if px != st.orb_px || st.orb_dc.is_invalid() {
+            // SAFETY: a DIB section we own, replacing the old one.
+            unsafe {
+                if !st.orb_dc.is_invalid() {
+                    let _ = DeleteDC(st.orb_dc);
+                }
+                let (dc, bits) = pixels(px);
+                st.orb_dc = dc;
+                st.orb_bits = bits as usize;
+            }
+            st.orb_px = px;
+        }
+        if st.orb_bits == 0 {
+            return None;
+        }
+        // SAFETY: the DIB section holds px * px * 4 bytes, ours alone.
+        let buf = unsafe { std::slice::from_raw_parts_mut(st.orb_bits as *mut u8, (px * px * 4) as usize) };
+        st.orb.draw(buf, px as usize);
+        let first = !st.orb_shown;
+        st.orb_shown = true;
+        Some((st.bar, st.orb_win, st.orb_dc, px, first))
+    }) else {
+        return;
+    };
+    let (bar, win, dc, px, first) = job;
+    // SAFETY: our own windows and DC.
+    unsafe {
+        let mut r = RECT::default();
+        let _ = GetWindowRect(bar, &mut r);
+        // Centred on the bar, sitting on its top edge.
+        let x = r.left + (r.right - r.left - px) / 2;
+        let y = (r.top - px + px / 8).max(0);
+        let blend = BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER as u8,
+            BlendFlags: 0,
+            SourceConstantAlpha: 255,
+            AlphaFormat: AC_SRC_ALPHA as u8,
+        };
+        let _ = UpdateLayeredWindow(
+            win,
+            None,
+            Some(&POINT { x, y }),
+            Some(&SIZE { cx: px, cy: px }),
+            Some(dc),
+            Some(&POINT { x: 0, y: 0 }),
+            COLORREF(0),
+            Some(&blend),
+            ULW_ALPHA,
+        );
+        if first {
+            let _ = ShowWindow(win, SW_SHOWNOACTIVATE);
+        }
+        let _ = SetWindowPos(
+            win,
+            Some(HWND_TOPMOST),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        );
+    }
+}
+
+/// A memory DC holding a `px` x `px` top-down 32-bit DIB, and its pixels.
+unsafe fn pixels(px: i32) -> (HDC, *mut core::ffi::c_void) {
+    // SAFETY: a DIB section we own.
+    unsafe {
+        let screen = GetDC(None);
+        let dc = CreateCompatibleDC(Some(screen));
+        ReleaseDC(None, screen);
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: px,
+                biHeight: -px,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut bits = std::ptr::null_mut();
+        match CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0) {
+            Ok(bmp) if !bits.is_null() => {
+                SelectObject(dc, HGDIOBJ(bmp.0));
+                (dc, bits)
+            }
+            _ => (dc, std::ptr::null_mut()),
         }
     }
 }
@@ -858,6 +1268,7 @@ fn drain_inbox() {
                     set_status(&status, &detail, false);
                 }
             }
+            UiEvent::Heard(id, h) => heard(id, h),
             UiEvent::Done(result) => {
                 if let Some(bar) = with(|st| {
                     st.running = false;
@@ -901,7 +1312,7 @@ fn tick() {
         }
         let now = Instant::now();
         let s = st.scale;
-        let busy = st.running || st.recording.is_some();
+        let busy = st.running || st.listening.is_some();
         if busy && now.duration_since(st.last_frame) >= Duration::from_millis(70) {
             st.frame = st.frame % ORBIT_FRAMES + 1;
             st.last_frame = now;
@@ -996,7 +1407,7 @@ unsafe fn paint(bar: HWND) {
                 st.fonts,
                 st.frame,
                 st.act,
-                st.recording.is_some(),
+                st.listening.is_some(),
             )
         }) else {
             let _ = EndPaint(bar, &ps);
@@ -1182,8 +1593,10 @@ extern "system" fn bar_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
             WM_ERASEBKGND => LRESULT(1),
             WM_TIMER => {
                 tick();
+                listen_tick();
+                orb_tick();
                 // The mark's moon turns while a task runs.
-                if with(|st| st.running || st.recording.is_some()).unwrap_or(false) && !IsIconic(hwnd).as_bool() {
+                if with(|st| st.running || st.listening.is_some()).unwrap_or(false) && !IsIconic(hwnd).as_bool() {
                     let scale = with(|st| st.scale).unwrap_or(1.0);
                     let s = |v: i32| (v as f64 * scale).round() as i32;
                     let mark = RECT {
@@ -1245,9 +1658,14 @@ extern "system" fn bar_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                 LRESULT(0)
             }
             WM_DESTROY => {
-                let overlay = with(|st| st.overlay);
-                if let Some(o) = overlay {
-                    let _ = DestroyWindow(o);
+                let windows = with(|st| {
+                    // Ends a listening session still going.
+                    st.listening = None;
+                    (st.overlay, st.orb_win)
+                });
+                if let Some((overlay, orb)) = windows {
+                    let _ = DestroyWindow(overlay);
+                    let _ = DestroyWindow(orb);
                 }
                 PostQuitMessage(0);
                 LRESULT(0)

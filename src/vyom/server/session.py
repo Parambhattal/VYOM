@@ -19,7 +19,7 @@ from .. import draw, instant
 from ..app_notes import AppNotes
 from ..audio.local_speech import LocalSpeechError, is_local
 from ..audio.early import EarlyTranscriber, early_enabled
-from ..audio.stt import AudioTooLong, MissingSTTKey, make_stt, voice_stays_local
+from ..audio.stt import AudioTooLong, MissingSTTKey, make_stt, make_voice_stt, voice_stays_local
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..brain import BrainConfig
 from ..brain.prompt import BACKGROUND_HINT
@@ -135,6 +135,9 @@ def _transcription_error(spec: str, exc: Exception) -> str:
     if isinstance(exc.__cause__, httpx.TransportError):
         exc = exc.__cause__
     reason = stt_failure_reason(exc)
+    if reason == "HTTP 429":
+        # The speech service's rate limit or quota: the account, not the audio.
+        return "Speech service limit or no credit (429)."
     if reason.startswith("HTTP "):
         return f"Transcription failed ({reason})."
     return {
@@ -562,7 +565,7 @@ class Session:
             try:
                 if not early_enabled(self.cfg):
                     return
-                self.early = EarlyTranscriber(make_stt(self.cfg.stt, self.cfg), 24000)
+                self.early = EarlyTranscriber(make_voice_stt(self.cfg, make_stt), 24000)
             except Exception:
                 return  # a bad setting or STT: transcribe at release as before
         self.early.feed(payload, self.audio)
@@ -579,7 +582,9 @@ class Session:
                     self.telemetry.event("stt_early", wait_ms=round(early.stats.wait_ms, 1))
             if text is None:
                 # Silence is never transcribed (nor sent to a cloud speech service).
-                text = await make_stt(self.cfg.stt, self.cfg).transcribe(pcm, 24000) if heard_speech(pcm, 24000) else ""
+                text = (
+                    await make_voice_stt(self.cfg, make_stt).transcribe(pcm, 24000) if heard_speech(pcm, 24000) else ""
+                )
             # Speech-to-text writes noise as tags ("[BLANK_AUDIO]", "(coughing)"):
             # those are not a request, so nothing is planned for them.
             text = clean_transcript(text)

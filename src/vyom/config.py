@@ -533,6 +533,26 @@ def default_stt(cfg: Config) -> str:
     return cfg.stt
 
 
+# The speech-to-text default_stt picks by key, in order of preference.
+AUTO_STT = {
+    "openai": DEFAULT_STT,
+    "gemini": "gemini:gemini-3.5-flash-lite",
+    "openrouter": "openrouter:google/gemini-3.1-flash-lite",
+}
+
+
+def stt_chain(cfg: Config) -> list[str]:
+    """cfg.stt, then, when it was chosen automatically (not set with
+    VYOM_STT, --stt or a config file to something else), every other
+    automatic choice whose key is set: a service that refuses the account
+    (no credit, rate limit) is followed by the next one."""
+    chain = [cfg.stt]
+    if os.environ.get("VYOM_STT") or cfg.stt not in AUTO_STT.values():
+        return chain
+    chain += [spec for vendor, spec in AUTO_STT.items() if spec != cfg.stt and cfg.api_key(vendor)]
+    return chain
+
+
 DEFAULT_DECIDER = "openai:gpt-6-luna"
 
 

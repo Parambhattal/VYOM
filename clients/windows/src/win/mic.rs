@@ -3,7 +3,7 @@
 //! WASAPI shared mode converts the device's own format for us.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -22,6 +22,8 @@ const MAX: Duration = Duration::from_secs(60);
 /// A recording in progress. `finish` stops it and returns the audio.
 pub struct Recorder {
     stop: Arc<AtomicBool>,
+    /// How loud the latest audio was (an f32, 0..1 RMS), for the orb.
+    level: Arc<AtomicU32>,
     thread: JoinHandle<Result<Vec<u8>, String>>,
 }
 
@@ -30,13 +32,15 @@ impl Recorder {
     pub fn start() -> Result<Recorder, String> {
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
+        let level = Arc::new(AtomicU32::new(0));
+        let meter = level.clone();
         let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), String>>();
         let thread = std::thread::Builder::new()
             .name("vyom-mic".into())
-            .spawn(move || record(&flag, &ready_tx))
+            .spawn(move || record(&flag, &meter, &ready_tx))
             .map_err(|e| format!("microphone: {e}"))?;
         match ready_rx.recv_timeout(Duration::from_secs(5)) {
-            Ok(Ok(())) => Ok(Recorder { stop, thread }),
+            Ok(Ok(())) => Ok(Recorder { stop, level, thread }),
             Ok(Err(e)) => {
                 let _ = thread.join();
                 Err(e)
@@ -48,6 +52,11 @@ impl Recorder {
         }
     }
 
+    /// How loud the microphone is right now: 0 silent, 1 full scale.
+    pub fn level(&self) -> f32 {
+        f32::from_bits(self.level.load(Ordering::Relaxed))
+    }
+
     /// Stop and return what was recorded.
     pub fn finish(self) -> Result<Vec<u8>, String> {
         self.stop.store(true, Ordering::SeqCst);
@@ -57,7 +66,11 @@ impl Recorder {
     }
 }
 
-fn record(stop: &AtomicBool, ready: &std::sync::mpsc::Sender<Result<(), String>>) -> Result<Vec<u8>, String> {
+fn record(
+    stop: &AtomicBool,
+    level: &AtomicU32,
+    ready: &std::sync::mpsc::Sender<Result<(), String>>,
+) -> Result<Vec<u8>, String> {
     let fail = |what: &str, e: windows::core::Error| format!("microphone: {what}: {e}");
     // SAFETY: COM objects used on this thread only; buffers are copied
     // before ReleaseBuffer.
@@ -112,6 +125,7 @@ fn record(stop: &AtomicBool, ready: &std::sync::mpsc::Sender<Result<(), String>>
     let begun = Instant::now();
     while !stop.load(Ordering::SeqCst) && begun.elapsed() < MAX {
         std::thread::sleep(Duration::from_millis(10));
+        let before = pcm.len();
         // SAFETY: as above.
         unsafe {
             loop {
@@ -133,6 +147,9 @@ fn record(stop: &AtomicBool, ready: &std::sync::mpsc::Sender<Result<(), String>>
                 }
                 capture.ReleaseBuffer(frames).map_err(|e| fail("read", e))?;
             }
+        }
+        if pcm.len() > before {
+            level.store(crate::orb::rms(&pcm[before..]).to_bits(), Ordering::Relaxed);
         }
     }
     // SAFETY: stops our own stream.

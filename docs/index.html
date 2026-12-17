@@ -90,6 +90,12 @@
   details ol { padding-left: 20px; margin: 8px 0 0; }
   code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   code { background: rgba(255,255,255,.07); padding: 1px 6px; border-radius: 6px; font-size: .9em; color: #DDE6FF; }
+  .promo { text-align: center; padding: 8px 0 40px; }
+  section[id] { scroll-margin-top: 80px; }
+  .promo h2 { font-size: clamp(24px, 3.4vw, 34px); margin: 0 0 6px; letter-spacing: -.01em; }
+  .promo .sub { color: var(--ink2); margin: 0 0 20px; }
+  .promo video { width: 100%; height: auto; border-radius: var(--radius); border: 1px solid var(--line);
+    box-shadow: 0 30px 90px rgba(37, 99, 255, .28); background: #000; display: block; }
   .release-line { text-align: center; margin-top: 18px; font-size: 14px; color: var(--ink3); }
 
   section.block { padding: 56px 0 8px; }
@@ -144,6 +150,7 @@
   <div class="wrap">
     <a href="./" aria-label="VYOM home"><img src="assets/vyom-logo-header.png" alt="VYOM" width="94" height="38"></a>
     <nav aria-label="Main">
+      <a href="#video">Video</a>
       <a href="#download">Download</a>
       <a href="#how" class="hide-sm">How it works</a>
       <a href="what-leaves-your-computer/" class="hide-sm">Privacy</a>
@@ -161,6 +168,15 @@
     <p class="sanskrit">Vyom (व्योम) means "sky" in Sanskrit. Free and open source under the MIT license.</p>
   </section>
 
+  <section id="video" class="wrap promo">
+    <h2>Watch VYOM in 60 seconds</h2>
+    <p class="sub">What it does, how to set it up, and who built it.</p>
+    <video controls playsinline preload="metadata" poster="assets/vyom-promo-poster.jpg" width="1280" height="720">
+      <source src="assets/vyom-promo.mp4" type="video/mp4">
+      Your browser cannot play this video. <a href="assets/vyom-promo.mp4">Download it</a>.
+    </video>
+  </section>
+
   <section id="download" class="wrap">
     <div class="main-dl">
       <a id="primary" class="btn" href="https://github.com/Parambhattal/VYOM/releases/latest">
@@ -174,7 +190,7 @@
       <article class="card" id="card-windows">
         <h3><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.1l7.4-1v7.2H3V5.1zm8.3-1.1L21 2.7v8.6h-9.7V4zM3 12.6h7.4v7.2L3 18.9v-6.3zm8.3 0H21v8.7l-9.7-1.3v-7.4z"/></svg>Windows <span class="tag pre">PREVIEW</span></h3>
         <p>Windows 10 or 11, 64-bit. One installer with everything inside, including its own Python.</p>
-        <p>Preview: VYOM plans each task on your screen and shows what it would do. It does not click or type on Windows yet.</p>
+        <p>Turn on <b>Act</b> and VYOM clicks, types, draws and sends messages for you (it asks before sending). Talk with <b>Ctrl+Shift+Space</b>, free with Windows speech.</p>
         <span class="file">Vyom-windows-x64.msi</span>
         <details><summary>How to install</summary>
           <ol>

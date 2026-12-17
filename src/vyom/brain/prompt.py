@@ -32,10 +32,12 @@ _MAC_SHORTCUTS = """- Prefer keyboard shortcuts: cmd+space opens Spotlight, cmd+
 - Use app menus by keyboard, never by clicking the menu bar (in drive mode that click is refused): press the item's shortcut (cmd+o, cmd+s, cmd+,), or press cmd+shift+/ to search the Help menu, type the item name, then press down and return."""
 # Off macOS the shortcut key is ctrl; `cmd` (alias win) is the Windows or Super key.
 _WINDOWS_SHORTCUTS = """- Press win to open Start, ctrl+l for the browser address bar, ctrl+t for a new tab and alt+tab to switch apps.
-- On this computer ctrl is the shortcut key. win (also called cmd) is the Windows key: press it alone, never in a shortcut.
+- On this computer ctrl is the shortcut key. win (also called cmd) is the Windows key: press it alone, never in a shortcut, except win+d (show the desktop) and win+e (File Explorer).
 - Use app menus by keyboard, never by clicking the menu bar: press the item's shortcut (ctrl+o, ctrl+s), or press alt to reach the menu bar, then the arrow keys and return.
 - Use ctrl+c and ctrl+v for the clipboard. press del removes the next character, press backspace the previous one.
-- Shift+Delete deletes files permanently and asks for confirmation. Never use destructive cmd or PowerShell commands."""
+- Shift+Delete deletes files permanently and asks for confirmation. Never use destructive cmd or PowerShell commands.
+- A search or address field does nothing until you press return: after you type into one, press return in the same turn.
+- Words like refresh, minimise or close mean the Windows action, not text to search for: refresh the computer or desktop is press win+d then press f5; refresh a page is press f5. Never type a request like that into a search box or Settings."""
 _LINUX_SHORTCUTS = """- Press win (the Super key) to open the app search, ctrl+l for the browser address bar, ctrl+t for a new tab and alt+tab to switch apps.
 - On this computer ctrl is the shortcut key. win (also called cmd) is the Super key: press it alone, never in a shortcut.
 - Use app menus by keyboard, never by clicking the menu bar: press the item's shortcut (ctrl+o, ctrl+s), or press alt to reach the menu bar, then the arrow keys and return.
@@ -123,6 +125,13 @@ def _platform_prompt(platform: str | None = None) -> str:
 
 
 SYSTEM_PROMPT = _platform_prompt()
+
+_WINDOWS_START_LINE = (
+    "- Press win to open Start, ctrl+l for the browser address bar, ctrl+t for a new tab and alt+tab to switch apps."
+)
+_WINDOWS_OPEN_LINES = """- To open an app, a folder or a web page, write open "Name" or open "https://...": open "Notepad", open "Chrome", open "Downloads", open "https://www.youtube.com". Prefer it to Start and typing.
+- To search the web or a site, open its search address with the words joined by +: open "https://www.google.com/search?q=weather+delhi", open "https://www.youtube.com/results?search_query=tmkoc".
+- Inside an app: ctrl+l focuses a browser address bar, ctrl+t opens a new tab, alt+tab switches apps."""
 
 # With the Vyom app as the client, `open "Name"` opens and switches apps in
 # every mode. The terminal runner has no such command and keeps Spotlight.
@@ -283,6 +292,12 @@ def system_prompt(
     if app_client and not guide and platform == "macos":
         prompt = prompt.replace(_MAC_SPOTLIGHT_LINE, _MAC_OPEN_LINES).replace(
             "wait MS ", OPEN_COMMAND_LINE + "wait MS ", 1
+        )
+    elif app_client and not guide and platform == "windows":
+        # The Windows app opens apps, folders and links (launch.rs); it has no `copy`.
+        open_line = "".join(line + "\n" for line in OPEN_COMMAND_LINE.splitlines()[:2])
+        prompt = prompt.replace(_WINDOWS_START_LINE, _WINDOWS_OPEN_LINES).replace(
+            "wait MS ", open_line.replace(', or switch to an app: open "Safari"', ': open "Notepad"') + "wait MS ", 1
         )
     if not draw:
         prompt = prompt.replace(DRAW_SECTION, "")

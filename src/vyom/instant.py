@@ -14,6 +14,12 @@
     press <key chord>          -> press <chord>
     click | double click | right click   -> at the pointer
     type <text>                -> type "<text>"
+    search X on youtube | youtube X | play X on youtube
+                               -> open "https://www.youtube.com/results?search_query=X"
+    search X on google | google X | search google for X
+                               -> open "https://www.google.com/search?q=X"
+    refresh the computer|pc|desktop|laptop   (Windows only)
+                               -> press win+d, wait, press f5 (the desktop's Refresh)
     again | a little more      -> within 15 s of a scroll: the same scroll
                                   (a little more: half of it)
     another page | one more page -> the same scroll again within 15 s, else one page down
@@ -32,6 +38,7 @@ import math
 import re
 import unicodedata
 from dataclasses import dataclass
+from urllib.parse import quote_plus
 
 from .act.keys import parse_combo
 from .platforms import resolve_platform
@@ -159,13 +166,53 @@ _REPEAT = re.compile(
 )
 
 
+# Web searches said as one phrase. The query is whatever sits between the
+# words; the site decides the address. Only these exact shapes: anything
+# else ("search my mail for the invoice") goes to the model.
+_SEARCH_SITES = {
+    "youtube": "https://www.youtube.com/results?search_query=",
+    "google": "https://www.google.com/search?q=",
+}
+_SITE = r"(?P<site>youtube|google|yt)"
+_SEARCH_PATTERNS = [
+    re.compile(rf"^(?:search|find|look\s+up)\s+(?:for\s+)?(?P<q>.+?)\s+(?:on|in|at)\s+{_SITE}$", re.I),
+    re.compile(rf"^(?:search|open)\s+{_SITE}\s+(?:for|and\s+search(?:\s+for)?)\s+(?P<q>.+)$", re.I),
+    re.compile(r"^(?:play|watch)\s+(?P<q>.+?)\s+(?:on|in)\s+(?P<site>youtube|yt)$", re.I),
+    re.compile(rf"^{_SITE}\s+(?:search\s+)?(?P<q>.+)$", re.I),
+]
+MAX_QUERY_CHARS = 120
+# "google chrome" is the app, not a search for "chrome".
+_GOOGLE_PRODUCTS = frozenset(
+    {"chrome", "drive", "docs", "sheets", "slides", "maps", "meet", "photos", "calendar", "translate"}
+)
+_REFRESH_PC = re.compile(
+    r"^(?:refresh|reload)\s+(?:the\s+|my\s+|this\s+)?(?:computer|pc|desktop|laptop|system|screen)$", re.I
+)
+
+
+def _search(request: str) -> str | None:
+    """The search address `request` asks for, or None."""
+    for rx in _SEARCH_PATTERNS:
+        m = rx.match(request)
+        if m is None:
+            continue
+        site = m["site"].lower()
+        query = m["q"].strip().strip("\"'“”‘’").strip()
+        if not query or len(query) > MAX_QUERY_CHARS or not query.isprintable():
+            return None
+        if site == "google" and query.lower() in _GOOGLE_PRODUCTS:
+            return None
+        return _SEARCH_SITES["youtube" if site == "yt" else site] + quote_plus(query)
+    return None
+
+
 class InstantError(ValueError):
     """A matched command that cannot run here; the message is for the user."""
 
 
 @dataclass(frozen=True)
 class Intent:
-    kind: str  # open | scroll | press | click | type | repeat
+    kind: str  # open | scroll | press | click | type | repeat | keys
     text: str = ""  # open: the name; type: the text
     keys: tuple[str, ...] = ()
     dx: int = 0
@@ -174,6 +221,7 @@ class Intent:
     count: int = 1
     scale: float = 1.0  # repeat: 1 = again, 0.5 = a little more
     pages: float = 0.0  # scroll: signed pages (down > 0); plan() turns it into pixels of the frame
+    steps: tuple[tuple[str, ...], ...] = ()  # keys: chords pressed one after another
 
 
 def _quoted(s: str) -> str | None:
@@ -237,6 +285,11 @@ def match(
     if not s:
         return None
     low = s.lower()
+    if link := _search(s):
+        return Intent("open", text=link)
+    if _REFRESH_PC.match(low) and resolve_platform(platform) == "windows":
+        # Win+D shows and focuses the desktop; F5 there is its Refresh.
+        return Intent("keys", steps=(("cmd", "d"), ("f5",)))
     # Split the verb on any whitespace run, not just a literal space: pasted
     # or dictated text may carry a tab or nonbreaking space after the verb
     # ("press\tcmd+t"), which must not send the command to the model (#422).
@@ -393,6 +446,13 @@ def plan(intent: Intent, width: int, height: int, pointer: tuple[int, int] | Non
         return [f"scroll {x} {y} {_scaled(intent.dx, intent.scale)} {_scaled(intent.dy, intent.scale)}"]
     if k == "press":
         return ["press " + "+".join(intent.keys)]
+    if k == "keys":
+        lines: list[str] = []
+        for i, chord in enumerate(intent.steps):
+            if i:
+                lines.append("wait 400")
+            lines.append("press " + "+".join(chord))
+        return lines
     if k == "type":
         return ["type " + quote(intent.text)]
     if k == "open":

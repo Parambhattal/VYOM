@@ -3,6 +3,8 @@
   openai:<model>          OpenAI /v1/audio/transcriptions (e.g. gpt-4o-mini-transcribe)
   groq:<model>            any OpenAI-compatible transcription endpoint via base_urls
   gemini:<model>          Google Gemini generateContent with inline WAV audio
+  openrouter:<model>      an audio-capable chat model through OpenRouter (input_audio),
+                          e.g. openrouter:google/gemini-3.1-flash-lite; one key for planner and voice
   whisper-local[:<model>] a Whisper server on this Mac (whisper.cpp or faster-whisper),
                           loopback only: the audio never leaves the machine (README: Voice that stays on your Mac)
   openai-compatible:<model> a local or self-hosted server; the key is optional
@@ -79,7 +81,14 @@ def language_name(code: str | None) -> str:
     return LANGUAGES.get(base, base)
 
 
-VENDOR_LABELS = {"openai": "OpenAI", "groq": "Groq", "deepseek": "DeepSeek", "gemini": "Gemini"}
+VENDOR_LABELS = {
+    "openai": "OpenAI",
+    "groq": "Groq",
+    "deepseek": "DeepSeek",
+    "gemini": "Gemini",
+    "openrouter": "OpenRouter",
+}
+OPENROUTER_DEFAULT_MODEL = "google/gemini-3.1-flash-lite"
 
 
 class MissingSTTKey(RuntimeError):
@@ -214,6 +223,70 @@ class GeminiTranscription:
             if part.get("text") and not part.get("thought")
         ]
         return "".join(parts).strip()
+
+
+class OpenRouterTranscription:
+    """Speech to text with an audio-capable chat model on OpenRouter: the WAV
+    goes as an input_audio part of a chat completion and the model returns
+    the words. Lets one OpenRouter key run both the planner and voice."""
+
+    _PROMPT = GeminiTranscription._PROMPT
+
+    def __init__(self, model: str, api_key: str | None, base_url: str, language: str = ""):
+        self.model = model or OPENROUTER_DEFAULT_MODEL
+        self.name = f"openrouter:{self.model}"
+        self._key = api_key
+        self.base_url = base_url
+        self.language = normalize_language(language)
+        self.last_ms = 0.0
+
+    @property
+    def prompt(self) -> str:
+        if not self.language:
+            return self._PROMPT
+        return f"The speaker uses {language_name(self.language)}. " + self._PROMPT
+
+    @property
+    def key_missing(self) -> bool:
+        return not self._key
+
+    def payload(self, pcm: bytes, rate: int) -> dict:
+        audio_b64 = base64.b64encode(pcm_to_wav(pcm, rate)).decode("ascii")
+        return {
+            "model": self.model,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": self.prompt},
+                        {"type": "input_audio", "input_audio": {"data": audio_b64, "format": "wav"}},
+                    ],
+                }
+            ],
+            "temperature": 0.0,
+            "max_tokens": 256,
+            "reasoning": {"enabled": False},
+        }
+
+    async def transcribe(self, pcm: bytes, rate: int) -> str:
+        if self.key_missing:
+            raise MissingSTTKey(self.name)
+        t0 = time.perf_counter()
+        resp = await client(self.base_url).post(
+            f"{self.base_url}/chat/completions",
+            headers={"authorization": f"Bearer {self._key}", "x-title": "Vyom"},
+            json=self.payload(pcm, rate),
+            timeout=httpx.Timeout(30.0),
+        )
+        self.last_ms = (time.perf_counter() - t0) * 1000
+        if resp.status_code >= 400:
+            raise RuntimeError(f"STT HTTP {resp.status_code}: {_safe_error_text(resp.content, 200)}")
+        choices = resp.json().get("choices") or []
+        content = (choices[0].get("message") or {}).get("content") if choices else ""
+        if isinstance(content, list):  # some models answer in parts
+            content = "".join(p.get("text", "") for p in content if isinstance(p, dict))
+        text = (content or "").strip().strip('"').strip()
+        return "" if text.lower() in {"''", '""', "(silence)", "[silence]", "empty", "empty string"} else text
 
 
 class LocalURLError(ValueError):
@@ -417,4 +490,6 @@ def make_stt(spec: str, config: Config) -> STT:
         return LocalTranscription(spec, normalize_language(language))
     if vendor == "gemini":
         return GeminiTranscription(model, config.api_key("gemini"), config.base_url("gemini"), language)
+    if vendor == "openrouter":
+        return OpenRouterTranscription(model, config.api_key("openrouter"), config.base_url("openrouter"), language)
     raise ValueError(f"unknown STT {spec!r}")

@@ -69,6 +69,12 @@ pub fn resolve(name: &str, shortcuts: &[PathBuf], home: &Path, exists: &dyn Fn(&
     if as_path.is_absolute() && exists(as_path) {
         return Some(Launch::Path(as_path.to_path_buf()));
     }
+    // A web link or mail draft the brain checked (open_links.link_error):
+    // the shell hands it to the default browser or mail app. `&` and `%`
+    // belong in a query string; the shell never runs a link as a command.
+    if is_link(raw) {
+        return Some(Launch::Command(raw.to_string()));
+    }
     let n = normalize(raw);
     if let Some(dir) = known_folder(&n, home).filter(|d| exists(d)) {
         return Some(Launch::Path(dir));
@@ -108,6 +114,19 @@ pub fn resolve(name: &str, shortcuts: &[PathBuf], home: &Path, exists: &dyn Fn(&
         return None;
     }
     Some(Launch::Command(cmd.to_string()))
+}
+
+/// An http, https or mailto address with nothing a shell or a quote could
+/// read differently: no spaces, quotes, angle brackets, carets or control
+/// characters.
+pub fn is_link(s: &str) -> bool {
+    let lower = s.to_ascii_lowercase();
+    let scheme = ["https://", "http://", "mailto:"].iter().any(|p| lower.starts_with(p));
+    scheme
+        && s.len() > 8
+        && !s
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || "\"<>^`|\\".contains(c))
 }
 
 /// Every .lnk under `dirs`, a few folders deep (the Start menu's layout).
@@ -187,5 +206,18 @@ mod tests {
             resolve("zoom", &links, home, &|_: &Path| true),
             Some(Launch::Command("zoom".into()))
         );
+    }
+
+    #[test]
+    fn links_go_to_the_shell_whole() {
+        let home = PathBuf::from("/home");
+        let yt = "https://www.youtube.com/results?search_query=tmkoc+episode%20100&sp=x";
+        assert_eq!(resolve(yt, &[], &home, &|_| false), Some(Launch::Command(yt.into())));
+        assert!(is_link("mailto:a@b.com?subject=Hi"));
+        assert!(!is_link("https://x.com/a b"));
+        assert!(!is_link("https://x.com/\"&calc"));
+        assert!(!is_link("file:///c:/windows"));
+        // Not a link: the old rule still refuses shell characters.
+        assert_eq!(resolve("calc & notepad", &[], &home, &|_| false), None);
     }
 }

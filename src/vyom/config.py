@@ -243,7 +243,7 @@ class Config:
     dexter_allow_cleartext: bool = False
 
     # voice
-    stt: str = "openai:gpt-4o-mini-transcribe"  # "whisper-local" keeps the audio on this Mac
+    stt: str = "openai:gpt-4o-mini-transcribe"  # DEFAULT_STT; "whisper-local" keeps the audio on this Mac
     # Spoken language as an ISO 639-1 code ("es", "fr", "pt-BR" -> "pt"); ""
     # = detect. Sent to the transcription call and named in the planner prompt.
     stt_language: str = ""
@@ -512,7 +512,25 @@ def load_config(path: str | Path | None = None, overrides: dict[str, Any] | None
             f"stt_early must be auto, on or off, not {cfg.stt_early!r} (check VYOM_STT_EARLY or the config file)"
         )
     cfg.stt_early = early
+    cfg.stt = default_stt(cfg)
     return cfg
+
+
+DEFAULT_STT = "openai:gpt-4o-mini-transcribe"
+
+
+def default_stt(cfg: Config) -> str:
+    """The speech-to-text to use when nobody chose one. The default needs an
+    OpenAI key; without it, use a vendor whose key is set (Gemini, then
+    OpenRouter, the planner's default vendor), so one key is enough for
+    voice too. A chosen spec, or no key at all, is kept as it is."""
+    if cfg.stt != DEFAULT_STT or cfg.api_key("openai"):
+        return cfg.stt
+    if cfg.api_key("gemini"):
+        return "gemini:gemini-3.5-flash-lite"
+    if cfg.api_key("openrouter"):
+        return "openrouter:google/gemini-3.1-flash-lite"
+    return cfg.stt
 
 
 def split_spec(spec: str) -> tuple[str, str]:

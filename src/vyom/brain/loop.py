@@ -164,6 +164,13 @@ def sends_keys(cmd: Command) -> bool:
 # Esc twice, a takeover and the repeat detector still stop it.
 DRAWING_MAX_TURNS = 24
 DRAWING_MAX_SECONDS = 360.0
+# Long writing ("write 500 lines about cars"): a type line this long marks a
+# writing run, which then gets more turns and time, and longer replies so
+# each turn types more.
+LONG_TYPE_CHARS = 300
+WRITING_MAX_TURNS = 40
+WRITING_MAX_SECONDS = 900.0
+WRITING_MAX_TOKENS = 2500
 
 
 @dataclass
@@ -803,6 +810,18 @@ class Brain:
         if (more_time := getattr(self, "more_time", None)) is not None:
             more_time(self.cfg.max_seconds)
 
+    def _room_to_write(self) -> None:
+        """In Drive mode, the first long type line of a run raises its turn,
+        time and reply-length limits to the writing ones (never lowers them)."""
+        if getattr(self, "_writing", False) or self.cfg.dry_run or self.cfg.guide or self.cfg.background:
+            return
+        self._writing = True
+        self.cfg.max_turns = max(self.cfg.max_turns, WRITING_MAX_TURNS)
+        self.cfg.max_seconds = max(self.cfg.max_seconds, WRITING_MAX_SECONDS)
+        self.cfg.max_tokens = max(self.cfg.max_tokens, WRITING_MAX_TOKENS)
+        if (more_time := getattr(self, "more_time", None)) is not None:
+            more_time(self.cfg.max_seconds)
+
     def _draw_refusal(self, cmd: Command) -> str | None:
         """Why a draw line may not go out (capability, limits), or None."""
         if not self.cfg.draw and not draw.is_legacy(cmd):
@@ -1309,6 +1328,8 @@ class Brain:
             return
         if "stroke_checked" not in timing.extra and self.skips_past_stroke_limit(cmd, timing, assessment):
             return
+        if cmd.verb in ("type", "el_type") and len(cmd.args.get("text") or "") >= LONG_TYPE_CHARS:
+            self._room_to_write()
         if cmd.verb in MUTATING and self._repeats(cmd):
             self._not_run(cmd)
             if assessment is not None:

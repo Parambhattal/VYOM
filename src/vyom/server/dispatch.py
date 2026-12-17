@@ -37,10 +37,11 @@ def target(cmd, frame):
 CLIPBOARD_NOTICE = "I copied a picture to your clipboard. It replaced what you had copied before."
 
 # Windows Drive types one character per SendInput call with a 15 ms pause
-# (keys.rs TYPE_GAP_MS, public #939, #1129): 1,000 characters take about 15 s,
-# inside the 30 s the brain waits for a command. A longer line is refused here
-# before it gets a command id, and the model is told to split it.
-WINDOWS_DRIVE_TYPE_CHARS = 1_000
+# (keys.rs TYPE_GAP_MS, public #939, #1129): 1,800 characters take about 27 s,
+# and the brain waits for a type line in proportion to its length
+# (ack_seconds), so up to 1,800 fit. A longer line is refused here before it gets a command id,
+# and the model is told to split it.
+WINDOWS_DRIVE_TYPE_CHARS = 1_800
 
 
 def type_too_long(cmd: Command, mode: str, platform: str | None) -> str | None:
@@ -309,7 +310,7 @@ class WireSink(Executor):
             # A stop or interrupt landed while the label went out: post nothing.
             return ExecResult(cmd, error=STOPPED_BEFORE_SEND)
         s.sent_cmd_id = s.cmd_id
-        reply = await s.request(s.cmd_id, "computer.commands", 30, cmds=[item])
+        reply = await s.request(s.cmd_id, "computer.commands", ack_seconds(cmd), cmds=[item])
         if not reply or reply.get("ok") is not True:
             return ExecResult(cmd, error=(reply or {}).get("error") or "no acknowledgement")
         if cmd.verb in MUTATING:
@@ -341,6 +342,19 @@ class WireSink(Executor):
             if isinstance(display, str) and display.isprintable() and len(display) <= 256:
                 result.opened_app = display
         return result
+
+
+ACK_SECONDS = 30.0
+# A client types one character at a time (Windows: keys.TYPE_GAP_MS apart),
+# so a long `type` line can take longer than ACK_SECONDS: allow for it.
+ACK_PER_TYPED_CHAR_S = 0.03
+
+
+def ack_seconds(cmd) -> float:
+    """How long to wait for the client to finish and acknowledge `cmd`."""
+    if cmd.verb in ("type", "el_type"):
+        return ACK_SECONDS + ACK_PER_TYPED_CHAR_S * len(cmd.args.get("text") or "")
+    return ACK_SECONDS
 
 
 # Client refusals the planner can work around. Nothing was posted for any of

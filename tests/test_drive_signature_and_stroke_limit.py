@@ -240,3 +240,35 @@ def test_a_run_without_strokes_keeps_its_limits():
 def test_the_prompt_asks_for_few_points_and_a_finished_drawing():
     prompt = system_prompt(platform="windows", app_client=True)
     assert "20 to 60 pixels apart" in prompt and "until every part is drawn" in prompt
+
+
+# ------------------------------------------------------- room to finish long writing
+
+
+def test_a_run_that_writes_long_text_gets_more_turns_time_and_reply_length():
+    from vyom.brain.loop import WRITING_MAX_SECONDS, WRITING_MAX_TOKENS, WRITING_MAX_TURNS
+
+    chunk = "Cars changed how people live and work. " * 10  # 390 characters
+    scripts = [f'type "{chunk}"\n' for _ in range(4)] + ['done "wrote it"\n']
+    brain, _, backend, _ = _live(scripts, max_turns=3)
+    told = []
+    brain.more_time = told.append
+    result = asyncio.run(brain.run("write about cars in notepad"))
+    assert result.status == "done" and result.turns == 5
+    assert brain.cfg.max_turns == WRITING_MAX_TURNS and brain.cfg.max_seconds == WRITING_MAX_SECONDS
+    assert brain.cfg.max_tokens == WRITING_MAX_TOKENS
+    assert told == [WRITING_MAX_SECONDS]
+
+
+def test_a_short_type_keeps_the_limits():
+    brain, _, _, _ = _live(['type "tmkoc"\n', 'type "cars"\n', 'type "bikes"\n', 'done "ok"\n'], max_turns=3)
+    asyncio.run(brain.run("search"))
+    assert brain.cfg.max_turns == 3 and brain.cfg.max_tokens == 600
+
+
+def test_the_prompt_teaches_fill_colours_and_long_writing():
+    windows = system_prompt(platform="windows", app_client=True)
+    assert "Fill with color" in windows and "Never colour an area by scribbling with the pencil" in windows
+    assert "inspect the palette first" in windows and "red 255 0 0" in windows
+    assert "Plan a picture before you draw" in windows
+    assert "type lines of at most 1500 characters" in windows

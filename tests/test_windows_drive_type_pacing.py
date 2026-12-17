@@ -28,24 +28,28 @@ def _type(n: int) -> Command:
     return cmd
 
 
-def test_the_cap_is_1000_characters_and_fits_the_30_s_wait_at_15_ms():
+def test_the_cap_is_1800_characters_and_fits_the_brains_wait_at_15_ms():
     src = KEYS_RS.read_text(encoding="utf-8")
     gap = re.search(r"pub const TYPE_GAP_MS:\s*u64\s*=\s*(\d+);", src)
     assert gap is not None and int(gap.group(1)) == 15
     assert "TYPE_BUDGET_MS" not in src and "fn type_gap_ms" not in src, "the pause never shrinks"
-    assert WINDOWS_DRIVE_TYPE_CHARS == 1_000 < MAX_TYPE_CHARS
-    # 999 pauses of 15 ms: about 15 s, well inside the brain's 30 s wait.
-    assert (WINDOWS_DRIVE_TYPE_CHARS - 1) * int(gap.group(1)) < 30_000 / 2 + 1
+    assert WINDOWS_DRIVE_TYPE_CHARS == 1_800 < MAX_TYPE_CHARS
+    # 1,799 pauses of 15 ms: about 27 s, well inside the brain's wait for that line.
+    from vyom.server.dispatch import ack_seconds
+
+    longest = _type(WINDOWS_DRIVE_TYPE_CHARS)
+    assert (WINDOWS_DRIVE_TYPE_CHARS - 1) * int(gap.group(1)) < ack_seconds(longest) * 1800 / 2
+    assert ack_seconds(parse_line("click 1 1", width=80, height=60)) == 30
 
 
-def test_1000_characters_pass_and_1001_are_refused():
-    assert type_too_long(_type(1_000), "drive", "windows") is None
-    why = type_too_long(_type(1_001), "drive", "windows")
+def test_1800_characters_pass_and_1801_are_refused():
+    assert type_too_long(_type(1_800), "drive", "windows") is None
+    why = type_too_long(_type(1_801), "drive", "windows")
     assert why is not None
-    assert "1001 characters refused" in why
-    assert "at most 1000 characters in one type line" in why
+    assert "1801 characters refused" in why
+    assert "at most 1800 characters in one type line" in why
     assert "Nothing was typed" in why
-    assert "Split the text into type lines of at most 1000 characters each" in why
+    assert "Split the text into type lines of at most 1800 characters each" in why
     assert type_too_long(_type(MAX_TYPE_CHARS), "drive", "windows") is not None
 
 
@@ -64,9 +68,9 @@ def test_the_brain_platform_default_counts(monkeypatch):
     from vyom import platforms
 
     monkeypatch.setattr(platforms, "local_platform", lambda: "windows")
-    assert type_too_long(_type(1_001), "drive", None) is not None
+    assert type_too_long(_type(1_801), "drive", None) is not None
     monkeypatch.setattr(platforms, "local_platform", lambda: "macos")
-    assert type_too_long(_type(1_001), "drive", None) is None
+    assert type_too_long(_type(1_801), "drive", None) is None
 
 
 def _session(monkeypatch, platform="windows", mode="drive"):
@@ -103,8 +107,8 @@ def _run(s, script, task="fill the form"):
     return result, brain, sent
 
 
-def test_a_1001_character_line_never_reaches_the_client_and_the_model_splits_it(monkeypatch):
-    over, half = "a" * 1_001, "a" * 500
+def test_a_1801_character_line_never_reaches_the_client_and_the_model_splits_it(monkeypatch):
+    over, half = "a" * 1_801, "a" * 500
     script = [
         f'type "{over}"\npress return\n',
         f'type "{half}"\ntype "{half}a"\ndone "typed"\n',
@@ -114,14 +118,14 @@ def test_a_1001_character_line_never_reaches_the_client_and_the_model_splits_it(
     assert sent == [f'type "{half}"', f'type "{half}a"']
     assert result.status == "done" and not brain.killswitch.stopped
     told = brain.provider.calls[1]["messages"][1].content
-    assert "type of 1001 characters refused" in told
-    assert "Split the text into type lines of at most 1000 characters each" in told
+    assert "type of 1801 characters refused" in told
+    assert "Split the text into type lines of at most 1800 characters each" in told
     assert any("refused: too long for Windows Drive" in c for c in brain.confirmed)
     assert not any(over in c for c in brain.confirmed), "the refusal does not echo the whole text"
 
 
-def test_a_1000_character_line_is_sent_whole(monkeypatch):
-    line = "a" * 1_000
+def test_a_1800_character_line_is_sent_whole(monkeypatch):
+    line = "a" * 1_800
     result, brain, sent = _run(_session(monkeypatch), [f'type "{line}"\ndone "typed"\n'])
     assert sent == [f'type "{line}"']
     assert result.status == "done"
@@ -130,7 +134,7 @@ def test_a_1000_character_line_is_sent_whole(monkeypatch):
 
 @pytest.mark.parametrize("platform, mode", [("macos", "drive"), ("linux", "drive"), ("windows", "background")])
 def test_other_platforms_and_modes_send_the_long_line(monkeypatch, platform, mode):
-    line = "a" * 1_001
+    line = "a" * 1_801
     s = _session(monkeypatch, platform, mode)
     s.target_app = "Notepad" if mode == "background" else None
     result, brain, sent = _run(s, [f'type "{line}"\ndone "typed"\n'])
@@ -138,7 +142,7 @@ def test_other_platforms_and_modes_send_the_long_line(monkeypatch, platform, mod
 
 
 def test_the_task_stops_when_the_model_keeps_sending_long_lines(monkeypatch):
-    over = f'type "{"a" * 1_001}"\n'
+    over = f'type "{"a" * 1_801}"\n'
     result, brain, sent = _run(_session(monkeypatch), [over] * 6, task="paste the essay")
     assert sent == []
     assert brain.killswitch.stopped and result.status == "stopped"
@@ -159,11 +163,11 @@ def test_live_and_mcp_act_refuse_the_line_before_it_gets_a_command_id(monkeypatc
         s.emit, s.request = emit, request
         try:
             serial = s.serial
-            confirmed = await s.brain().raw([f'type "{"a" * 1_001}"', "press return"])
+            confirmed = await s.brain().raw([f'type "{"a" * 1_801}"', "press return"])
             return sent, confirmed, s.serial - serial
         finally:
             await s.close()
 
     sent, confirmed, ids = asyncio.run(go())
     assert sent == [] and ids == 0
-    assert confirmed == ["type (1001 characters) (refused: too long for Windows Drive)"]
+    assert confirmed == ["type (1801 characters) (refused: too long for Windows Drive)"]

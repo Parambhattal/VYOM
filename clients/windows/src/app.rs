@@ -41,16 +41,17 @@ use windows::Win32::UI::HiDpi::{
 use windows::Win32::UI::Input::KeyboardAndMouse::{SetFocus, VK_ESCAPE, VK_RETURN};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateIconFromResourceEx, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, ES_AUTOHSCROLL,
-    FindWindowW, GetCursorPos, GetMessageW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, HICON, HMENU,
-    HTCAPTION, HTCLIENT, HWND_TOPMOST, ICON_BIG, ICON_SMALL, IDC_ARROW, IsIconic, LR_DEFAULTCOLOR, LoadCursorW, MSG,
-    MoveWindow, PostMessageW, PostQuitMessage, RegisterClassW, SPI_GETWORKAREA, SW_RESTORE, SW_SHOWNOACTIVATE,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SendMessageW, SetForegroundWindow,
-    SetTimer, SetWindowDisplayAffinity, SetWindowPos, SetWindowTextW, ShowWindow, SystemParametersInfoW,
-    TranslateMessage, ULW_ALPHA, UpdateLayeredWindow, WDA_EXCLUDEFROMCAPTURE, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP,
-    WM_CTLCOLOREDIT, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONUP, WM_NCHITTEST, WM_PAINT,
-    WM_SETFONT, WM_SETICON, WM_TIMER, WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN, WS_EX_APPWINDOW, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU,
-    WS_VISIBLE,
+    FindWindowW, GWL_EXSTYLE, GetCursorPos, GetForegroundWindow, GetMessageW, GetWindowLongPtrW, GetWindowRect,
+    GetWindowTextLengthW, GetWindowTextW, HICON, HMENU, HTCAPTION, HTCLIENT, HWND_TOPMOST, ICON_BIG, ICON_SMALL,
+    IDC_ARROW, IDYES, IsIconic, LR_DEFAULTCOLOR, LWA_ALPHA, LoadCursorW, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO, MSG,
+    MessageBoxW, MoveWindow, PostMessageW, PostQuitMessage, RegisterClassW, SPI_GETWORKAREA, SW_RESTORE,
+    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SendMessageW,
+    SetForegroundWindow, SetLayeredWindowAttributes, SetTimer, SetWindowDisplayAffinity, SetWindowLongPtrW,
+    SetWindowPos, SetWindowTextW, ShowWindow, SystemParametersInfoW, TranslateMessage, ULW_ALPHA, UpdateLayeredWindow,
+    WDA_EXCLUDEFROMCAPTURE, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CTLCOLOREDIT, WM_DESTROY, WM_DPICHANGED,
+    WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONUP, WM_NCHITTEST, WM_PAINT, WM_SETFONT, WM_SETICON, WM_TIMER, WNDCLASSW,
+    WS_CHILD, WS_CLIPCHILDREN, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_EX_TRANSPARENT, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_VISIBLE,
 };
 use windows::core::{PCWSTR, w};
 
@@ -147,6 +148,12 @@ struct State {
     sprite_dc: HDC,
     fonts: [HFONT; 3],
     field_brush: HBRUSH,
+    /// Act: VYOM moves the pointer and types (drive mode). Off at start.
+    act: bool,
+    /// The user agreed to Act in this run of the app.
+    consented: bool,
+    /// The last window in front that is not VYOM's: tasks start there.
+    last_front: isize,
 }
 
 thread_local! {
@@ -271,6 +278,9 @@ pub fn run() -> Result<(), String> {
                 sprite_dc: sprite_dc(),
                 fonts: [HFONT::default(); 3],
                 field_brush: CreateSolidBrush(COLORREF(FIELD)),
+                act: false,
+                consented: false,
+                last_front: 0,
             })
         });
         layout(bar, true);
@@ -455,6 +465,81 @@ fn close_rect(scale: f64) -> RECT {
     }
 }
 
+/// The Act switch, left of the close button.
+fn act_rect(scale: f64) -> RECT {
+    let s = |v: i32| (v as f64 * scale).round() as i32;
+    RECT {
+        left: s(BAR_W - 150),
+        top: s(12),
+        right: s(BAR_W - 50),
+        bottom: s(38),
+    }
+}
+
+const READY_PREVIEW: &str = "Preview: VYOM shows where it would click. Turn on Act to let it click and type.";
+const READY_ACT: &str = "Act is on: VYOM clicks, types and opens apps. Esc twice stops it at any time.";
+
+/// Turn Act on (after the user agrees, once per run of the app) or off.
+fn toggle_act() {
+    let Some((bar, act, consented, running)) = with(|st| (st.bar, st.act, st.consented, st.running)) else {
+        return;
+    };
+    if running {
+        set_status(
+            "VYOM is busy with a task.",
+            "Change Act when it is done. Esc twice stops it.",
+            false,
+        );
+        return;
+    }
+    if !act && !consented {
+        let text: Vec<u16> = "Let VYOM act on this computer?\n\n\
+             With Act on, VYOM moves your mouse, clicks, types and opens apps to do your tasks.\n\n\
+             - Press Esc twice at any time to stop it.\n\
+             - Moving your mouse or typing takes over from VYOM.\n\
+             - VYOM asks before sending, deleting, buying or entering passwords.\n\n\
+             Turn Act on?"
+            .encode_utf16()
+            .chain(Some(0))
+            .collect();
+        // SAFETY: a modal message box owned by our bar.
+        let answer = unsafe {
+            MessageBoxW(
+                Some(bar),
+                PCWSTR(text.as_ptr()),
+                w!("VYOM: Act"),
+                MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
+            )
+        };
+        if answer != IDYES {
+            return;
+        }
+        with(|st| st.consented = true);
+    }
+    let on = !act;
+    with(|st| st.act = on);
+    log(if on { "act: on" } else { "act: off" });
+    let status = if on { "Act is on." } else { "Preview mode." };
+    set_status(status, if on { READY_ACT } else { READY_PREVIEW }, false);
+}
+
+/// While VYOM acts, its bar lets clicks through and dims, so VYOM's own
+/// clicks never land on it; afterwards it is solid again.
+fn click_through(bar: HWND, on: bool) {
+    // SAFETY: our own window's extended style.
+    unsafe {
+        let ex = GetWindowLongPtrW(bar, GWL_EXSTYLE);
+        let flags = (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0) as isize;
+        if on {
+            SetWindowLongPtrW(bar, GWL_EXSTYLE, ex | flags);
+            let _ = SetLayeredWindowAttributes(bar, COLORREF(0), 200, LWA_ALPHA);
+        } else {
+            SetWindowLongPtrW(bar, GWL_EXSTYLE, ex & !flags);
+            let _ = InvalidateRect(Some(bar), None, true);
+        }
+    }
+}
+
 fn inside(r: &RECT, x: i32, y: i32) -> bool {
     x >= r.left && x < r.right && y >= r.top && y < r.bottom
 }
@@ -504,19 +589,36 @@ fn submit() {
     unsafe {
         let _ = SetWindowTextW(edit, w!(""));
     }
-    with(|st| {
+    let (bar, act, front) = with(|st| {
         st.running = true;
         st.points.clear();
-    });
+        (st.bar, st.act, st.last_front)
+    })
+    .unwrap_or_default();
     set_status(&format!("“{text}”"), "Thinking… Press Esc twice to stop.", false);
-    log(&format!("task: {text}"));
-    std::thread::spawn(move || post(UiEvent::Done(run_task(text))));
+    log(&format!("task ({}): {text}", if act { "act" } else { "preview" }));
+    if act {
+        // VYOM's keys go to the window you were using, not to this bar.
+        click_through(bar, true);
+        // SAFETY: plain window calls; a stale handle just fails.
+        unsafe {
+            if front != 0 {
+                let _ = SetForegroundWindow(HWND(front as *mut _));
+            }
+        }
+    }
+    std::thread::spawn(move || post(UiEvent::Done(run_task(text, act))));
 }
 
-/// One task, on its own thread, as `vyom-windows --text TASK` (dry-run).
-fn run_task(text: String) -> Result<String, String> {
+/// One task, on its own thread: preview (dry-run), or drive mode when the
+/// user turned Act on and agreed to it.
+fn run_task(text: String, act: bool) -> Result<String, String> {
     win::init()?;
-    let a = runner::parse_args(&["--text".into(), text, "--seconds".into(), TASK_SECONDS.into()])?;
+    let mut a = runner::parse_args(&["--text".into(), text, "--seconds".into(), TASK_SECONDS.into()])?;
+    if act {
+        a.mode = vyom_client_core::protocol::Mode::Drive;
+        a.drive_consent = true;
+    }
     let backends = win::backends(None, false)?;
     let monitor = win::monitor::Monitor::start()?;
     let hooks = RunHooks {
@@ -575,9 +677,7 @@ fn drain_inbox() {
                 let detail = notes
                     .first()
                     .map(|n| n.trim_start_matches("note:").trim().to_string())
-                    .unwrap_or_else(|| {
-                        "Dry run: VYOM shows where it would click. It does not click or type yet.".into()
-                    });
+                    .unwrap_or_else(|| READY_PREVIEW.into());
                 set_status("Ready. What should VYOM do?", &detail, false);
             }
             UiEvent::BrainReady(Err(e)) => {
@@ -608,7 +708,12 @@ fn drain_inbox() {
                 }
             }
             UiEvent::Done(result) => {
-                with(|st| st.running = false);
+                if let Some(bar) = with(|st| {
+                    st.running = false;
+                    st.bar
+                }) {
+                    click_through(bar, false);
+                }
                 match result {
                     Ok(summary) => {
                         log(&format!("done: {summary}"));
@@ -632,6 +737,11 @@ fn drain_inbox() {
 /// planned point and rest there a moment.
 fn tick() {
     let Some((overlay, sprite_dc, pos, frame)) = with(|st| {
+        // SAFETY: reads which window is in front.
+        let front = unsafe { GetForegroundWindow() };
+        if !front.is_invalid() && front != st.bar && front != st.overlay {
+            st.last_front = front.0 as isize;
+        }
         let now = Instant::now();
         let s = st.scale;
         if st.running && now.duration_since(st.last_frame) >= Duration::from_millis(70) {
@@ -718,7 +828,7 @@ unsafe fn paint(bar: HWND) {
     unsafe {
         let mut ps = PAINTSTRUCT::default();
         let hdc = BeginPaint(bar, &mut ps);
-        let Some((scale, status, detail, error, sprite_dc, fonts, frame)) = with(|st| {
+        let Some((scale, status, detail, error, sprite_dc, fonts, frame, act)) = with(|st| {
             (
                 st.scale,
                 st.status.clone(),
@@ -727,6 +837,7 @@ unsafe fn paint(bar: HWND) {
                 st.sprite_dc,
                 st.fonts,
                 st.frame,
+                st.act,
             )
         }) else {
             let _ = EndPaint(bar, &ps);
@@ -809,7 +920,7 @@ unsafe fn paint(bar: HWND) {
             RECT {
                 left: s(160),
                 top: s(12),
-                right: w - s(52),
+                right: w - s(160),
                 bottom: s(38),
             },
             &status,
@@ -824,6 +935,31 @@ unsafe fn paint(bar: HWND) {
                 bottom: s(64),
             },
             &detail,
+        );
+        // The Act switch: a pill, filled when on.
+        let pill = act_rect(scale);
+        let (fill_c, pen_c, label, label_c) = if act {
+            (ACCENT, CYAN, "●  Act: ON", TEXT)
+        } else {
+            (FIELD, DIM, "○  Act: OFF", DIM)
+        };
+        let fill = CreateSolidBrush(COLORREF(fill_c));
+        let pen = CreatePen(PS_SOLID, s(1).max(1), COLORREF(pen_c));
+        let ob = SelectObject(dc, HGDIOBJ(fill.0));
+        let op = SelectObject(dc, HGDIOBJ(pen.0));
+        let _ = RoundRect(dc, pill.left, pill.top, pill.right, pill.bottom, s(24), s(24));
+        SelectObject(dc, ob);
+        SelectObject(dc, op);
+        let _ = DeleteObject(HGDIOBJ(fill.0));
+        let _ = DeleteObject(HGDIOBJ(pen.0));
+        text(
+            fonts[1],
+            label_c,
+            RECT {
+                left: pill.left + s(12),
+                ..pill
+            },
+            label,
         );
         // Close.
         text(fonts[2], DIM, close_rect(scale), "    ✕");
@@ -888,7 +1024,8 @@ extern "system" fn bar_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                 let mut r = RECT::default();
                 let _ = GetWindowRect(hwnd, &mut r);
                 let scale = with(|st| st.scale).unwrap_or(1.0);
-                if inside(&close_rect(scale), x - r.left, y - r.top) {
+                if inside(&close_rect(scale), x - r.left, y - r.top) || inside(&act_rect(scale), x - r.left, y - r.top)
+                {
                     LRESULT(HTCLIENT as isize)
                 } else {
                     // Drag the bar from anywhere else.
@@ -901,6 +1038,8 @@ extern "system" fn bar_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                 let scale = with(|st| st.scale).unwrap_or(1.0);
                 if inside(&close_rect(scale), x, y) {
                     let _ = DestroyWindow(hwnd);
+                } else if inside(&act_rect(scale), x, y) {
+                    toggle_act();
                 }
                 LRESULT(0)
             }

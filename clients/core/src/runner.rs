@@ -27,6 +27,10 @@ pub struct Args {
     pub private: Option<String>,
     pub fake: bool,
     pub seconds: u64,
+    /// The user agreed, in an app, that Vyom may move the pointer and type
+    /// (drive mode). Never set from the command line: `--mode drive` stays
+    /// refused there, as no one is asked.
+    pub drive_consent: bool,
 }
 
 pub fn parse_args(args: &[String]) -> Result<Args, String> {
@@ -37,6 +41,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
         private: None,
         fake: false,
         seconds: 30,
+        drive_consent: false,
     };
     let mut it = args.iter();
     while let Some(flag) = it.next() {
@@ -180,6 +185,7 @@ pub fn run_with_progress(
     }
     let mut cfg = ClientConfig::new(client_name);
     cfg.mode = a.mode;
+    cfg.drive_consent = a.mode == Mode::Drive && a.drive_consent;
     if let Some(name) = &a.private {
         // Select once. Capture still checks the bound instance on every frame.
         let display = if cfg.platform.as_deref() == Some("windows") {

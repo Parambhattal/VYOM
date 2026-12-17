@@ -18,10 +18,13 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyboardLayout, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS,
     KEYBDINPUT, MAPVK_VK_TO_VSC, MOUSE_EVENT_FLAGS, MOUSEINPUT, MapVirtualKeyW, SendInput, VIRTUAL_KEY, VkKeyScanExW,
 };
+use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
     GUITHREADINFO, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetSystemMetrics, GetWindowThreadProcessId,
-    PostMessageW, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WindowFromPoint,
+    PostMessageW, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SW_SHOWNORMAL,
+    WindowFromPoint,
 };
+use windows::core::PCWSTR;
 
 use super::{monitor, probe};
 use crate::background::{self, Msg};
@@ -299,6 +302,48 @@ impl Input for WinInput {
     fn let_go(&mut self) -> Result<Vec<String>, String> {
         self.release_with(keys::let_go_records)
     }
+
+    fn open(&mut self, name: &str) -> Result<&'static str, String> {
+        open_app(name)
+    }
+}
+
+/// Start an app or open a folder for `open NAME`, then give its window a
+/// moment to appear before the next frame.
+fn open_app(name: &str) -> Result<&'static str, String> {
+    let env = |k: &str| std::env::var_os(k).map(std::path::PathBuf::from);
+    let mut menus = Vec::new();
+    if let Some(p) = env("ProgramData") {
+        menus.push(p.join(r"Microsoft\Windows\Start Menu\Programs"));
+    }
+    if let Some(p) = env("APPDATA") {
+        menus.push(p.join(r"Microsoft\Windows\Start Menu\Programs"));
+    }
+    let home = env("USERPROFILE").unwrap_or_default();
+    let links = crate::launch::shortcuts(&menus);
+    let what = crate::launch::resolve(name, &links, &home, &|p| p.exists())
+        .ok_or_else(|| format!("bad_command: cannot open {name:?}"))?;
+    let file: Vec<u16> = match &what {
+        crate::launch::Launch::Path(p) => p.as_os_str().to_string_lossy().encode_utf16().chain(Some(0)).collect(),
+        crate::launch::Launch::Command(c) => c.encode_utf16().chain(Some(0)).collect(),
+    };
+    // SAFETY: the strings outlive the call; the shell copies them.
+    let started = unsafe {
+        ShellExecuteW(
+            None,
+            windows::core::w!("open"),
+            PCWSTR(file.as_ptr()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    // ShellExecute returns a value above 32 when it started something.
+    if started.0 as isize <= 32 {
+        return Err(format!("app_not_found: Windows could not open {name:?}"));
+    }
+    std::thread::sleep(Duration::from_millis(1500));
+    Ok("shell")
 }
 
 type Records = fn(&Held, keys::VirtualScreen, &dyn Fn(char) -> Option<i16>) -> Vec<keys::Record>;

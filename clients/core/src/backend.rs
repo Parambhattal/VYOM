@@ -81,6 +81,13 @@ pub trait Input {
     fn let_go(&mut self) -> Result<Vec<String>, String> {
         self.release_all()
     }
+    /// Open or bring forward an app, or open a folder, by name (the `open`
+    /// line) in an acting mode. Returns `observed.via`. Backends that cannot
+    /// say so, and the session reports it to the brain.
+    fn open(&mut self, name: &str) -> Result<&'static str, String> {
+        let _ = name;
+        Err("bad_command: this client cannot open apps or folders yet".into())
+    }
 }
 
 /// Every OS seam a client needs, boxed so the session is OS-neutral.
